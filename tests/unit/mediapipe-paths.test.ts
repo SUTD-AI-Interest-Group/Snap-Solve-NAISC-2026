@@ -55,4 +55,28 @@ describe('mediapipe loading', () => {
     await Promise.all([init(), init()]);
     expect(create).toHaveBeenCalledTimes(2);
   });
+
+  it('falls back to the CPU when the GPU fails its first detection', async () => {
+    const canvas = { width: 0, height: 0, getContext: () => null };
+    vi.stubGlobal('document', { createElement: () => canvas });
+    try {
+      const init = await freshInit();
+      const { HandLandmarker: fresh } = await import('@mediapipe/tasks-vision');
+      const create = vi.mocked(fresh.createFromOptions);
+      create.mockClear();
+      const broken = {
+        detectForVideo: () => {
+          throw new Error('no float buffers');
+        },
+        close: vi.fn()
+      };
+      create.mockResolvedValueOnce(broken as unknown as Awaited<ReturnType<typeof create>>);
+      const tracker = await init();
+      expect(tracker).not.toBe(broken);
+      expect(broken.close).toHaveBeenCalled();
+      expect(create.mock.calls.map(([, o]) => o.baseOptions?.delegate)).toEqual(['GPU', 'CPU']);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });
