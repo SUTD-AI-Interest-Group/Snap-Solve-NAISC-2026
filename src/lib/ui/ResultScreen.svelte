@@ -6,14 +6,15 @@
   import { animate, createTimeline, stagger } from 'animejs';
   import { onMount, onDestroy, tick } from 'svelte';
   import { recordWin } from '$lib/db/leaderboard';
+  import ShareCard from './ShareCard.svelte';
 
   let r = $derived(game.state.phase === 'result' ? game.state : null);
 
   function rematch() {
-    game.state = gameTick(game.state, { type: 'rematch' }, EMPTY_GESTURES);
+    game.state = gameTick(game.state, { type: 'rematch' }, EMPTY_GESTURES).state;
   }
   function newPlayers() {
-    game.state = gameTick(game.state, { type: 'newPlayers' }, EMPTY_GESTURES);
+    game.state = gameTick(game.state, { type: 'newPlayers' }, EMPTY_GESTURES).state;
   }
 
   const winnerLabel = $derived(
@@ -138,39 +139,47 @@
     <Button size="lg" variant="outline" onclick={newPlayers}>New players</Button>
   </div>
 
-  <div class="z-10 mt-4 w-full max-w-sm px-6" data-lb-card style="opacity: 0;">
-    <div class="rounded-2xl border border-white/20 bg-white/10 p-5 shadow-2xl backdrop-blur-md">
-      <h3 class="mb-4 text-center text-sm font-bold tracking-widest text-white/70 uppercase">
-        Top Times
-      </h3>
-      <div class="flex flex-col gap-2">
-        {#each leaderboard.scores as score, i}
-          <div
-            class="flex items-center justify-between rounded-lg px-3 py-2 {i + 1 === highlightRank
-              ? 'new-score-row border border-white/30'
-              : ''}"
-            data-lb-row
-            style="opacity: 0;"
-          >
-            <div class="flex items-center gap-3">
-              <span class="w-4 text-right font-mono text-sm opacity-50">{i + 1}</span>
-              <span class="font-medium {i + 1 === highlightRank ? 'text-white' : 'text-white/90'}"
-                >{score.name}</span
-              >
-            </div>
-            <span
-              class="font-mono {i + 1 === highlightRank
-                ? 'font-bold text-[var(--color-primary)]'
-                : 'text-white/70'}"
+  <div
+    class="z-10 mt-4 flex w-full flex-col items-center gap-6 px-6 md:flex-row md:items-start md:justify-center"
+  >
+    <div class="w-full max-w-sm" data-lb-card style="opacity: 0;">
+      <div class="rounded-2xl border border-white/20 bg-white/10 p-5 shadow-2xl backdrop-blur-md">
+        <h3 class="mb-4 text-center text-sm font-bold tracking-widest text-white/70 uppercase">
+          Top Times
+        </h3>
+        <div class="flex flex-col gap-2">
+          {#each leaderboard.scores as score, i}
+            <div
+              class="flex items-center justify-between rounded-lg px-3 py-2 {i + 1 === highlightRank
+                ? 'new-score-row border border-white/30'
+                : ''}"
+              data-lb-row
+              style="opacity: 0;"
             >
-              {(score.bestTimeMs / 1000).toFixed(2)}s
-            </span>
-          </div>
-        {/each}
-        {#if leaderboard.scores.length === 0}
-          <p class="py-2 text-center text-sm italic opacity-50">No scores yet</p>
-        {/if}
+              <div class="flex items-center gap-3">
+                <span class="w-4 text-right font-mono text-sm opacity-50">{i + 1}</span>
+                <span class="font-medium {i + 1 === highlightRank ? 'text-white' : 'text-white/90'}"
+                  >{score.name}</span
+                >
+              </div>
+              <span
+                class="font-mono {i + 1 === highlightRank
+                  ? 'font-bold text-[var(--color-primary)]'
+                  : 'text-white/70'}"
+              >
+                {(score.bestTimeMs / 1000).toFixed(2)}s
+              </span>
+            </div>
+          {/each}
+          {#if leaderboard.scores.length === 0}
+            <p class="py-2 text-center text-sm italic opacity-50">No scores yet</p>
+          {/if}
+        </div>
       </div>
+    </div>
+
+    <div class="w-full max-w-md">
+      <ShareCard />
     </div>
   </div>
 </section>

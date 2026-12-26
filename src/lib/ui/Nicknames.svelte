@@ -19,7 +19,7 @@
       game.state,
       { type: 'nicknamesSubmitted', p1Name: p1.trim(), p2Name: p2.trim() },
       EMPTY_GESTURES
-    );
+    ).state;
   }
 
   // The on-screen keyboard covers the lower half of a tablet, so while someone

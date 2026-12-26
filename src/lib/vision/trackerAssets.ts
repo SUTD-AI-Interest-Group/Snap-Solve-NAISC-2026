@@ -1,5 +1,5 @@
 /**
- * URLs of the hand-tracking engine and model. Shared by the page (which loads
+ * URLs of the tracking engine and its hand and face models. Shared by the page (which loads
  * them) and the service worker (which caches them), so both must use exactly
  * the same strings.
  *
@@ -13,6 +13,7 @@ const versioned = (path: string) => `${path}?v=${MEDIAPIPE_VERSION}`;
 
 export const WASM_BASE = '/mediapipe/wasm';
 export const MODEL_URL = versioned('/mediapipe/hand_landmarker.task');
+export const FACE_MODEL_URL = versioned('/mediapipe/face_landmarker.task');
 
 /** Add the cache-busting version to the paths FilesetResolver picked. */
 export function versionFileset<T extends { wasmLoaderPath: string; wasmBinaryPath: string }>(
@@ -33,5 +34,6 @@ export function versionFileset<T extends { wasmLoaderPath: string; wasmBinaryPat
 export const TRACKER_ASSETS = [
   versioned(`${WASM_BASE}/vision_wasm_internal.js`),
   versioned(`${WASM_BASE}/vision_wasm_internal.wasm`),
-  MODEL_URL
+  MODEL_URL,
+  FACE_MODEL_URL
 ];

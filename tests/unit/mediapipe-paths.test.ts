@@ -16,7 +16,11 @@ vi.mock('@mediapipe/tasks-vision', () => {
 });
 
 import versionOnDisk from '../../static/mediapipe/.version?raw';
-import { MEDIAPIPE_VERSION, TRACKER_ASSETS } from '../../src/lib/vision/trackerAssets';
+import {
+  FACE_MODEL_URL,
+  MEDIAPIPE_VERSION,
+  TRACKER_ASSETS
+} from '../../src/lib/vision/trackerAssets';
 
 // The loader keeps its result for the page's lifetime, so load a fresh copy per test.
 async function freshInit() {
@@ -38,7 +42,7 @@ describe('mediapipe loading', () => {
       fileset.wasmLoaderPath,
       fileset.wasmBinaryPath,
       options.baseOptions?.modelAssetPath
-    ]).toEqual(TRACKER_ASSETS);
+    ]).toEqual(TRACKER_ASSETS.filter((url) => url !== FACE_MODEL_URL));
   });
 
   it('shares one load between calls and retries after a failure', async () => {

@@ -3,9 +3,12 @@
   import { openWebcam, listCameras, type WebcamHandle } from '$lib/vision/webcam';
   import { saveCameraId } from '$lib/vision/cameraStorage';
   import { initHandLandmarker } from '$lib/vision/mediapipe';
+  import { initFaceLandmarker } from '$lib/vision/faces';
   import { startFrameLoop } from '$lib/vision/frameLoop';
   import { game, paused, portrait, camera, volume, tracker } from '$lib/store.svelte';
   import { tick as gameTick, getBoardArea } from '$lib/game/tick';
+  import { HighlightSession } from '$lib/highlights/session';
+  import { runPipeline } from '$lib/highlights/pipeline.svelte';
   import { normalizedPinchDistance, advancePinchState, type PinchState } from '$lib/gesture/pinch';
   import { getCursorPoint } from '$lib/gesture/cursor';
   import { captureSnip } from '$lib/game/snip';
@@ -18,7 +21,13 @@
   import { CANVAS_COLORS } from '$lib/render/theme';
   import { drawCursor, drawPointer } from '$lib/render/drawCursor';
   import type { Frame, Hand, PlayerHands, PlayerId } from '$lib/vision/types';
-  import { canPause, isHandsPhase, type HandGesture, type GestureSnapshot } from '$lib/game/state';
+  import {
+    canPause,
+    isHandsPhase,
+    type HandGesture,
+    type GestureSnapshot,
+    type HighlightEvent
+  } from '$lib/game/state';
   import { preloadSfx, playSfx, setSfxVolume, resumeSfx } from '$lib/audio/sfx';
   import { enableMusic, playMusic, resumeMusic, setMusicVolume } from '$lib/audio/music';
   import { keepAwake } from '$lib/wakeLock';
@@ -46,6 +55,7 @@
   let initializing = $state(true);
   let initToken = 0;
   let canvas: HTMLCanvasElement | undefined = $state();
+  let highlights: HighlightSession | null = null;
   let lastFrame: Frame | null = null;
   let lastGestures: GestureSnapshot | null = null;
   let snipCaptureInProgress = false;
@@ -100,8 +110,9 @@
         () => {} // reported in step 3
       )
       .then(() => {
-        // Music and the offline copy are several MB; keep them out of the
-        // tracker's way.
+        // The face model, music and the offline copy are several MB; keep them
+        // out of the tracker's way.
+        initFaceLandmarker().catch((e) => console.warn('no reaction highlights:', e));
         enableMusic();
         cacheForOffline();
       });
@@ -188,13 +199,40 @@
         lastGestures = gestures;
         const needsRotate = portrait.value && isHandsPhase(game.state.phase);
         if (!paused.value && !needsRotate) {
-          game.state = gameTick(game.state, { type: 'tick', dtMs: dt }, gestures);
+          const tMs = highlights?.clockMs ?? 0;
+          const result = gameTick(game.state, { type: 'tick', dtMs: dt, tMs }, gestures);
+          game.state = result.state;
+          updateHighlights(dt, result.events, frame);
           reactAudio();
           maybeCaptureLockedSnips();
         }
         draw();
       }
     });
+  }
+
+  /** Film the match, then hand it over once the final reaction is in. */
+  function updateHighlights(dt: number, events: HighlightEvent[], frame: Frame) {
+    const s = game.state;
+    if (s.phase === 'splash' || s.phase === 'nicknames') {
+      highlights = null;
+      return;
+    }
+    if (s.phase === 'trackingCheck' && highlights?.started) highlights = null;
+    if (s.phase === 'trackingCheck')
+      highlights ??= new HighlightSession({ p1: s.p1Name, p2: s.p2Name });
+    if (!highlights || !cam) return;
+    highlights.update(dt, s, events, frame, cam.video);
+    if (s.phase === 'result' && highlights.done) {
+      const meta = {
+        p1Name: s.p1.name,
+        p2Name: s.p2.name,
+        winner: s.winner,
+        durationMs: s.durationMs
+      };
+      runPipeline(highlights, meta).catch((e) => console.error('highlights failed:', e));
+      highlights = null;
+    }
   }
 
   // Re-open the webcam on a different device, reusing the already-loaded
@@ -357,7 +395,7 @@
             right: { present: false, pinch: 'idle', cursor: { x: 0, y: 0 } }
           }
         }
-      );
+      ).state;
     } catch (e) {
       console.error('snip capture failed', e);
     } finally {

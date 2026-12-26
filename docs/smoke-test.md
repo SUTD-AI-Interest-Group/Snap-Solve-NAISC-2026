@@ -48,7 +48,7 @@ Run on a real device over HTTPS; browser emulation can't reproduce these.
 
 1. [ ] Visit production URL while online; let splash render.
 2. [ ] DevTools → Application → Service Workers → confirm `service-worker.js` is `activated and running`.
-3. [ ] DevTools → Application → Cache Storage → confirm `snap-solve-<version>` holds the app shell (including `/`) and, about a minute after hand tracking starts, `snap-solve-large-v1` holds five files: three under `/mediapipe/` and the two music loops.
+3. [ ] DevTools → Application → Cache Storage → confirm `snap-solve-<version>` holds the app shell (including `/`) and, about a minute after hand tracking starts, `snap-solve-large-v1` holds six files: four under `/mediapipe/` and the two music loops.
 4. [ ] DevTools → Network → check "Offline".
 5. [ ] Hard refresh (Ctrl/Cmd+Shift+R). Splash must render, tracking-check must work, one full game round must complete.
 6. [ ] Confirm the "Offline" pill is visible in bottom-left (network indicator; doesn't itself verify SW cache use).
@@ -66,3 +66,16 @@ Run on a real device over HTTPS; browser emulation can't reproduce these.
 - [ ] Pre-grant Chrome camera permission for both `localhost:4173` and the Vercel URL.
 - [ ] Bring a backup USB webcam.
 - [ ] Mute button works; verify booth-acceptable volume on lobby + gameplay music.
+
+## Highlights
+
+Needs the R2 variables and CORS policy from the README. Steps 1–4 also work without them.
+
+1. [ ] Play a full match. During it, one player smiles broadly, one opens their mouth wide, and the winner celebrates. Hold each for about a second.
+2. [ ] The game stays smooth throughout, on the slowest target tablet too.
+3. [ ] On the result screen the card says "Filming your reaction…" for 5 seconds, then makes up to 3 clips.
+4. [ ] Each clip is about 10 seconds, shows the reaction or the winning move, and the faces aren't dimmed.
+5. [ ] Scan the QR code with a phone: the clips play and "Save" stores the GIF. The phone isn't asked for its camera.
+6. [ ] Talk normally for a match: talking alone makes no "can't believe it" clip.
+7. [ ] Pause for 20 seconds just before a reaction: the clip has no gap or freeze.
+8. [ ] Turn off Wi-Fi before the match ends: the card offers "Save" buttons, and they work.

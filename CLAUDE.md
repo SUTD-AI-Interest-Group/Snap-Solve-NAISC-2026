@@ -37,7 +37,9 @@ webcam → MediaPipe → frameLoop → gesture layer → game tick → canvas re
 
 **`src/lib/gesture/`** — Pure hand-geometry functions. `assign.ts` splits detected hands into p1 (wristX < 0.5) and p2 (wristX ≥ 0.5). `pinch.ts` tracks a pinch state machine (idle → pinching → holding). `cursor.ts` derives the cursor point from the hand.
 
-**`src/lib/game/`** — Pure game logic (no DOM, no side effects). `state.ts` defines the `GameState` discriminated union and all event/gesture types. `tick.ts` is the main reducer: `tick(state, event, gestures) → state`. `board.ts` manages the 3×3 `Board` (cells, correctCount, drag state). `snip.ts` handles rect geometry. `slicer.ts` cuts an `ImageBitmap` into 9 pieces.
+**`src/lib/game/`** — Pure game logic (no DOM, no side effects). `state.ts` defines the `GameState` discriminated union and all event/gesture types. `tick.ts` is the main reducer: `tick(state, event, gestures) → { state, events }`, where `events` are moments for the highlights. `board.ts` manages the 3×3 `Board` (cells, correctCount, drag state). `snip.ts` handles rect geometry. `slicer.ts` cuts an `ImageBitmap` into 9 pieces.
+
+**`src/lib/highlights/`** — Match clips. `session.ts` records one match: it owns the match clock, checks faces (`src/lib/vision/faces.ts`), and keeps small JPEG frames in a sliding window (`frameWindow.ts`). `expressions.ts` turns face scores into events, `selector.ts` picks the best windows, `gif.worker.ts` encodes them, and `uploader.ts` sends them to R2 through links signed by `src/routes/api/highlights`. `/highlights/[id]` is the page the QR code opens.
 
 **`src/lib/render/`** — Canvas drawing functions. All drawing goes through `App.svelte`'s single `<canvas>` overlay. `drawPuzzle.ts` renders boards; `drawCursor.ts` renders per-player pointers; `drawSnipRect.ts` renders the framing overlay.
 
@@ -54,7 +56,7 @@ webcam → MediaPipe → frameLoop → gesture layer → game tick → canvas re
 - **trackingCheck**: waits for both players to show 2 hands for 2 s, then a 3 s auto-countdown.
 - **snip**: each player holds both pinches for 1.5 s to lock a rect; once both are locked, snip capture fires.
 - **countdown**: 5 s preview of captured snips; boards are scrambled as countdown ends.
-- **solve**: drag-and-swap mechanic. `applyPlayerHold` in `tick.ts` tracks which piece is held and swaps on release. 5-minute timer; first to `correctCount === 9` wins.
+- **solve**: drag-and-swap mechanic. `applyPlayerHoldWithSignal` in `tick.ts` tracks which piece is held and swaps on release. 5-minute timer; first to `correctCount === 9` wins.
 - **result**: winner declared; rematch returns to `trackingCheck`, new players returns to `nicknames`.
 
 ### Key invariants
@@ -67,4 +69,7 @@ webcam → MediaPipe → frameLoop → gesture layer → game tick → canvas re
 - Leaderboard uses **IndexedDB** (`src/lib/db/leaderboard.ts`), not localStorage.
 - The tracker loads in parallel with the camera prompt; the frame loop runs before it is ready, and `detectHands` returns `[]` until then. Don't put anything slow ahead of `initHandLandmarker` in `App.svelte`'s `init()`.
 - Tracker URLs come only from `src/lib/vision/trackerAssets.ts`, shared by the page and `src/service-worker.ts`.
+- The face model loads only after the hand tracker, and highlights must never slow or break the game: face checks are throttled by their own cost.
+- Highlight timestamps use `HighlightSession.clockMs`, not `performance.now()`, so pauses don't appear in clips.
+- R2 credentials are read only in `src/lib/server/`. Never expose them through a `PUBLIC_` variable.
 - Audio (`src/lib/audio/`) degrades gracefully — missing files are silently skipped.
