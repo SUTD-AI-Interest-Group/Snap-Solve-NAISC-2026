@@ -1,4 +1,4 @@
-import { MAX_GIF_BYTES, HIGHLIGHTS_CONFIG } from '$lib/config';
+import { MAX_GIF_BYTES, HIGHLIGHTS_CONFIG, REEL_LIFETIME_MS } from '$lib/config';
 import type { GameMeta, Winner } from '$lib/game/state';
 import { HIGHLIGHT_KINDS, type HighlightKind } from './selector';
 
@@ -24,12 +24,16 @@ export const isReelId = (id: string): boolean => ID.test(id);
 export const metaKey = (id: string): string => `${PREFIX}${id}/meta.json`;
 export const gifKey = (id: string, i: number): string => `${PREFIX}${id}/${i}.gif`;
 
-/** Everything belonging to reels older than the newest `keep`. */
-export function keysToPrune(keys: string[], keep: number): string[] {
-  const idOf = (key: string) => key.slice(PREFIX.length).split('/')[0];
-  const ours = keys.filter((k) => k.startsWith(PREFIX) && isReelId(idOf(k)));
-  const newest = [...new Set(ours.map(idOf))].sort().reverse().slice(0, keep);
-  return ours.filter((k) => !newest.includes(idOf(k)));
+/** When a reel stops being available, read from the time in its id. */
+export const reelExpiresAt = (id: string): number =>
+  parseInt(id.split('-')[0], 36) + REEL_LIFETIME_MS;
+
+/** Everything belonging to reels that have expired. */
+export function expiredKeys(keys: string[], nowMs: number): string[] {
+  return keys.filter((k) => {
+    const id = k.slice(PREFIX.length).split('/')[0];
+    return k.startsWith(PREFIX) && isReelId(id) && reelExpiresAt(id) <= nowMs;
+  });
 }
 
 /** Check a request from the internet. Returns null if any part is wrong. */

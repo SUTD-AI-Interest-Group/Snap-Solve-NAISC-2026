@@ -92,4 +92,17 @@ describe('selectHighlights', () => {
     const [w] = selectHighlights([flip('p1', 20_000), flip('p2', 50_000)], NAMES);
     expect(w).toMatchObject({ kind: 'comeback', player: 'p2', endMs: 53_000 });
   });
+
+  it('adds to moments already chosen without repeating or replacing them', () => {
+    const [smile] = selectHighlights([face('smile', 0.5, 20_000)], NAMES);
+    const events = [
+      face('smile', 0.5, 20_000),
+      face('surprise', 0.9, 21_000),
+      face('surprise', 0.8, 60_000),
+      win('p2', 90_000)
+    ];
+    const picked = selectHighlights(events, NAMES, 3, [smile]);
+    expect(picked.map((h) => h.kind)).toEqual(['smile', 'winning', 'surprise']);
+    expect(picked[2].endMs).toBe(63_000);
+  });
 });

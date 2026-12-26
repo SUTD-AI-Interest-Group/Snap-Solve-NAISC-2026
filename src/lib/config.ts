@@ -5,7 +5,10 @@ export const HIGHLIGHTS_CONFIG = {
   windowMs: 120_000,
   /** Frames per second, both captured and in the finished GIF. */
   captureFps: 10,
-  frameWidth: 480,
+  /** How long a GIF rests on its last frame before looping. */
+  lastFrameMs: 100,
+  /** Big enough to fill the screen in the recap without looking blurry. */
+  frameWidth: 640,
   jpegQuality: 0.8,
   /** Each clip runs from `clipBeforeMs` before its moment to `clipAfterMs` after. */
   clipBeforeMs: 7000,
@@ -25,7 +28,9 @@ export const HIGHLIGHTS_CONFIG = {
   faceIntervalMs: 200
 } as const;
 
-/** Newest games whose clips stay in cloud storage. */
-export const MAX_STORED_REELS = 10;
+/** How long after a game its clips can be downloaded. */
+export const REEL_LIFETIME_MS = 24 * 60 * 60 * 1000;
+/** How long after a game this device may still hold footage the players don't need. */
+export const LEFTOVER_LIFETIME_MS = 10 * 60 * 1000;
 /** Largest GIF the upload endpoint will accept. */
-export const MAX_GIF_BYTES = 15 * 1024 * 1024;
+export const MAX_GIF_BYTES = 25 * 1024 * 1024;

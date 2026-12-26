@@ -1,5 +1,5 @@
 import { error } from '@sveltejs/kit';
-import { gifKey, isReelId, metaKey, type ReelMeta } from '$lib/highlights/reel';
+import { gifKey, isReelId, metaKey, reelExpiresAt, type ReelMeta } from '$lib/highlights/reel';
 import { r2FromEnv } from '$lib/server/r2';
 import type { PageServerLoad } from './$types';
 
@@ -7,10 +7,13 @@ import type { PageServerLoad } from './$types';
 export const prerender = false;
 
 export const load: PageServerLoad = async ({ params, setHeaders }) => {
-  // The clip links expire, and the clips themselves get replaced by newer games.
+  // The clip links and the clips themselves expire.
   setHeaders({ 'cache-control': 'private, no-store' });
   const { id } = params;
   if (!isReelId(id)) error(404, 'No such reel');
+  // Checked here because deleting the files can lag behind by up to an hour.
+  const expiresAt = reelExpiresAt(id);
+  if (expiresAt <= Date.now()) error(404, 'This reel has expired');
   const r2 = r2FromEnv();
   if (!r2) error(503, 'Highlight storage is not configured');
   const meta = await r2.getJson<ReelMeta>(metaKey(id));
@@ -23,8 +26,8 @@ export const load: PageServerLoad = async ({ params, setHeaders }) => {
     clips: await Promise.all(
       meta.clips.map(async ({ kind, caption }, i) => ({
         caption,
-        src: await r2.viewUrl(gifKey(id, i)),
-        download: await r2.viewUrl(gifKey(id, i), `snap-solve-${i + 1}-${kind}.gif`)
+        src: await r2.viewUrl(gifKey(id, i), expiresAt),
+        download: await r2.viewUrl(gifKey(id, i), expiresAt, `snap-solve-${i + 1}-${kind}.gif`)
       }))
     )
   };

@@ -8,7 +8,8 @@
   import { game, paused, portrait, camera, volume, tracker } from '$lib/store.svelte';
   import { tick as gameTick, getBoardArea } from '$lib/game/tick';
   import { HighlightSession } from '$lib/highlights/session';
-  import { runPipeline } from '$lib/highlights/pipeline.svelte';
+  import { LEFTOVER_LIFETIME_MS, REEL_LIFETIME_MS } from '$lib/config';
+  import { dropClips, dropLeftovers, runPipeline } from '$lib/highlights/pipeline.svelte';
   import { normalizedPinchDistance, advancePinchState, type PinchState } from '$lib/gesture/pinch';
   import { getCursorPoint } from '$lib/gesture/cursor';
   import { captureSnip } from '$lib/game/snip';
@@ -211,19 +212,37 @@
     });
   }
 
-  /** Film the match, then hand it over once the final reaction is in. */
+  // Real time rather than the match clock, which stops while the game is paused.
+  const onResult = $derived(game.state.phase === 'result');
+  $effect(() => {
+    if (!onResult) return;
+    const leftovers = setTimeout(() => {
+      highlights = null;
+      dropLeftovers();
+    }, LEFTOVER_LIFETIME_MS);
+    const everything = setTimeout(dropClips, REEL_LIFETIME_MS);
+    return () => {
+      clearTimeout(leftovers);
+      clearTimeout(everything);
+    };
+  });
+
+  function abandonMatch() {
+    highlights?.dispose();
+    highlights = null;
+  }
+
+  /** Film the match. The clips are finished off as soon as it ends. */
   function updateHighlights(dt: number, events: HighlightEvent[], frame: Frame) {
     const s = game.state;
-    if (s.phase === 'splash' || s.phase === 'nicknames') {
-      highlights = null;
-      return;
-    }
-    if (s.phase === 'trackingCheck' && highlights?.started) highlights = null;
+    if (s.phase === 'splash' || s.phase === 'nicknames') return abandonMatch();
+    if (s.phase === 'trackingCheck' && highlights?.started) abandonMatch();
     if (s.phase === 'trackingCheck')
       highlights ??= new HighlightSession({ p1: s.p1Name, p2: s.p2Name });
     if (!highlights || !cam) return;
+    const wasEnded = highlights.ended;
     highlights.update(dt, s, events, frame, cam.video);
-    if (s.phase === 'result' && highlights.done) {
+    if (s.phase === 'result' && !wasEnded) {
       const meta = {
         p1Name: s.p1.name,
         p2Name: s.p2.name,
@@ -231,8 +250,9 @@
         durationMs: s.durationMs
       };
       runPipeline(highlights, meta).catch((e) => console.error('highlights failed:', e));
-      highlights = null;
     }
+    // The rest is up to the pipeline; only the final reaction was left to film.
+    if (highlights.done) highlights = null;
   }
 
   // Re-open the webcam on a different device, reusing the already-loaded
