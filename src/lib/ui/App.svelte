@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import { openWebcam, listCameras, type WebcamHandle } from '$lib/vision/webcam';
   import { saveCameraId } from '$lib/vision/cameraStorage';
   import { initHandLandmarker } from '$lib/vision/mediapipe';
@@ -33,6 +33,10 @@
   import { enableMusic, playMusic, resumeMusic, setMusicVolume } from '$lib/audio/music';
   import { keepAwake } from '$lib/wakeLock';
   import { cacheForOffline } from '$lib/pwa';
+  import { dev } from '$lib/dev/dev.svelte';
+  import { autoplayGestures } from '$lib/dev/autoplay';
+  import { buildScene, type SceneId } from '$lib/dev/scenes';
+  import { scenePlayers, showSampleClips } from '$lib/dev/samples';
   import { fade } from 'svelte/transition';
 
   import Splash from './Splash.svelte';
@@ -47,6 +51,7 @@
   import OfflineIndicator from './OfflineIndicator.svelte';
   import PauseButton from './PauseButton.svelte';
   import PauseMenu from './PauseMenu.svelte';
+  import DevPanel from './DevPanel.svelte';
 
   let cam: WebcamHandle | null = null;
   let stopLoop: (() => void) | null = null;
@@ -195,11 +200,11 @@
       // The lobby screens don't use hands, so leave the GPU idle there.
       shouldDetect: () => game.state.phase !== 'splash' && game.state.phase !== 'nicknames',
       onFrame: (frame, dt) => {
-        const gestures = framesToGestures(frame, dt);
+        const gestures = dev.autoplay ? autoplayGestures(game.state) : framesToGestures(frame, dt);
         lastFrame = frame;
         lastGestures = gestures;
-        const needsRotate = portrait.value && isHandsPhase(game.state.phase);
-        if (!paused.value && !needsRotate) {
+        const held = (portrait.value || dev.frozen) && isHandsPhase(game.state.phase);
+        if (!paused.value && !held) {
           const tMs = highlights?.clockMs ?? 0;
           const result = gameTick(game.state, { type: 'tick', dtMs: dt, tMs }, gestures);
           game.state = result.state;
@@ -230,6 +235,41 @@
   function abandonMatch() {
     highlights?.dispose();
     highlights = null;
+  }
+
+  let jumping = false;
+
+  /** Open any screen directly. Only the dev panel does this. */
+  async function jumpTo(id: SceneId) {
+    if (!cam || jumping) return;
+    // Same as pressing Skip, which keeps the clips of a match that was played.
+    if (id === 'final' && game.state.phase === 'result') {
+      dev.final = true;
+      return;
+    }
+    const { video } = cam;
+    jumping = true;
+    try {
+      const players = await scenePlayers(game.state, video);
+      abandonMatch();
+      paused.value = false;
+      dev.final = id === 'final';
+      const jump = ++dev.jumps;
+      game.state = buildScene(id, players);
+      if (isHandsPhase(game.state.phase))
+        highlights = new HighlightSession({ p1: players.p1.name, p2: players.p2.name });
+      if (game.state.phase !== 'result') return;
+      // A result screen that is closing clears the clips, so let it go first.
+      await tick();
+      const cancelled = () => dev.jumps !== jump || game.state.phase !== 'result';
+      showSampleClips(video, players, cancelled).catch((e) =>
+        console.error('sample clips failed:', e)
+      );
+    } catch (e) {
+      console.error('jump failed:', e);
+    } finally {
+      jumping = false;
+    }
   }
 
   /** Film the match. The clips are finished off as soon as it ends. */
@@ -620,6 +660,7 @@
   }
 
   onMount(() => {
+    dev.enabled = new URLSearchParams(location.search).has('dev');
     const unlockEvents = ['click', 'touchend', 'keydown'] as const;
     window.addEventListener('keydown', onKeydown);
     document.addEventListener('visibilitychange', onVisibilityChange);
@@ -691,7 +732,10 @@
   {#if game.state.phase === 'snip'}<SnipPhase />{/if}
   {#if game.state.phase === 'countdown'}<Countdown />{/if}
   {#if game.state.phase === 'solve'}<SolvePhase />{/if}
-  {#if game.state.phase === 'result'}<ResultScreen />{/if}
+  {#if game.state.phase === 'result'}
+    {#key dev.jumps}<ResultScreen />{/key}
+  {/if}
 {/if}
 
 {#if paused.value}<PauseMenu />{/if}
+{#if dev.enabled}<DevPanel onjump={jumpTo} />{/if}

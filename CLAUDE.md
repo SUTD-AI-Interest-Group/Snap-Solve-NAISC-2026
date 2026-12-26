@@ -45,6 +45,8 @@ webcam → MediaPipe → frameLoop → gesture layer → game tick → canvas re
 
 **`src/lib/ui/App.svelte`** — The root component. It owns the webcam/MediaPipe init lifecycle, the frame loop callback, snip capture (`maybeCaptureLockedSnips`), audio reactions, and the canvas draw call. All other UI components are stateless overlays that read from the global store.
 
+**`src/lib/dev/`** — The dev panel behind `?dev` (`DevPanel.svelte`). `scenes.ts` builds the state each screen starts in; add new screens there. `autoplay.ts` simulates hands as gestures for `tick()`. Leaderboard scores aren't saved while it is on.
+
 **`src/lib/store.svelte.ts`** — Four Svelte 5 `$state` boxes: `game` (the full `GameState`), `muted`, `paused`, `leaderboard`. Updated directly from `App.svelte` on each tick.
 
 **`src/routes/+page.svelte`** — Decides between the game and `PhoneSplash.svelte`. Phones (see `src/lib/device.ts`) never mount `App`, because mounting it opens the camera.

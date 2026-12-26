@@ -40,6 +40,17 @@ npm run lint     # prettier --check + eslint
 npm run format   # prettier --write
 ```
 
+## Dev panel
+
+Add `?dev` to the address (for example https://sutd-snap-solve.netlify.app/?dev) to get a panel that opens any screen directly. It works by touch and on deploy previews. Without `?dev` it never appears.
+
+- **Back / Next** and the screen names jump between screens. "Hide" leaves only Back and Next in the corner.
+- **Auto-play** plays both sides with simulated hands, from the hand check to the win.
+- **Freeze** holds a hand-tracked screen still.
+- **P1 wins / P2 wins / Time's up** end a solve.
+
+Scores aren't saved while the panel is on. Jumping to "Game over" or "Final screen" shows made-up clips that aren't uploaded. A match that ends any other way makes and uploads real clips, as usual.
+
 ## Offline support
 
 The game is an installable PWA. On iPad, open it in Safari and use Share → Add to Home Screen; on an Android tablet, use Chrome's menu → Install app.
@@ -63,6 +74,7 @@ src/lib/
   audio/       # SFX + music managers
   ui/          # Svelte components
   db/          # IndexedDB leaderboard
+  dev/         # dev panel (?dev): scenes, simulated hands, sample clips
   components/  # shadcn-style UI primitives
 ```
 

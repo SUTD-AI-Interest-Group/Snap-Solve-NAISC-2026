@@ -5,6 +5,7 @@
   import { EMPTY_GESTURES } from '$lib/game/state';
   import { animate, createTimeline, stagger } from 'animejs';
   import { onMount, onDestroy, tick } from 'svelte';
+  import { dev } from '$lib/dev/dev.svelte';
   import { recordWin } from '$lib/db/leaderboard';
   import { resetPipeline } from '$lib/highlights/pipeline.svelte';
   import HighlightReel from './HighlightReel.svelte';
@@ -45,9 +46,13 @@
     scoreSaved = saveScore();
   });
 
+  $effect(() => {
+    if (dev.final) showFinal();
+  });
+
   async function saveScore() {
     try {
-      if (r && r.winner !== 'draw' && r.durationMs > 0) {
+      if (!dev.enabled && r && r.winner !== 'draw' && r.durationMs > 0) {
         const winnerName = r.winner === 'p1' ? r.p1.name : r.p2.name;
         const { improved, rank } = await recordWin(winnerName, r.durationMs);
         highlightRank = improved ? rank : null;
@@ -61,6 +66,7 @@
   async function showFinal() {
     if (reelDone) return;
     reelDone = true;
+    dev.final = true;
     await tick();
     if (titleEl)
       animate(titleEl, { scale: [0.4, 1], opacity: [0, 1], duration: 700, ease: 'outBack' });

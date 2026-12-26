@@ -44,7 +44,7 @@
           src={clip.url}
           alt={clip.caption}
           class="absolute inset-0 h-full w-full object-contain"
-          onload={() => (playing = clip.url)}
+          onload={() => (playing = clip?.url ?? null)}
           onerror={() => index++}
         />
       {/key}

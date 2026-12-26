@@ -17,7 +17,8 @@ export type TickResult = { state: GameState; events: HighlightEvent[] };
 const READY_HOLD_TARGET_MS = 2000;
 const AUTO_COUNTDOWN_MS = 3000;
 const SNIP_HOLD_MS = 1500;
-const SOLVE_DURATION_MS = 5 * 60 * 1000;
+export const COUNTDOWN_MS = 5000;
+export const SOLVE_DURATION_MS = 5 * 60 * 1000;
 
 function bothHandsPresent(p: { left: HandGesture; right: HandGesture }): boolean {
   return p.left.present && p.right.present;
@@ -194,7 +195,7 @@ export function tick(state: GameState, event: GameEvent, gestures: GestureSnapsh
         return {
           state: {
             phase: 'countdown',
-            remainingMs: 5000,
+            remainingMs: COUNTDOWN_MS,
             p1: event.p1Setup,
             p2: event.p2Setup
           },
