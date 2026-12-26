@@ -3,6 +3,9 @@ export type Rect = { x: number; y: number; w: number; h: number };
 
 export type Landmark = { x: number; y: number; z: number };
 
+/** What detection looks at: the camera itself, or a copy sent to the worker. */
+export type Picture = HTMLVideoElement | ImageBitmap;
+
 /** A hand as the model reports it, for one camera frame. */
 export type DetectedHand = {
   landmarks: Landmark[];

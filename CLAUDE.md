@@ -28,18 +28,20 @@ Run smoke tests manually before committing to main — see `docs/smoke-test.md`.
 ### Data flow
 
 ```
-webcam → MediaPipe → frameLoop → gesture layer → game tick → canvas render
-                                                           ↓
-                                                    Svelte UI overlay
+webcam → frameLoop ⇄ MediaPipe (worker)
+            ↓
+      gesture layer → game tick → canvas render
+                                        ↓
+                                 Svelte UI overlay
 ```
 
-**`src/lib/vision/`** — I/O layer. `webcam.ts` opens the camera, `mediapipe.ts` runs the Hand Landmarker WASM model on each half of the picture separately (`sides.ts`) once both trackers are in, which doubles its range, `oneEuro.ts` smooths landmark jitter. `frameLoop.ts` is the rAF loop: it detects hands, **mirrors x at source** (`x = 1 - lm.x`) so all downstream code operates in screen-space (left of screen = low x), follows and smooths each hand (`HandTracker`), runs once per new camera frame (not per display refresh), assigns hands to players, and calls `onFrame`.
+**`src/lib/vision/`** — I/O layer. `webcam.ts` opens the camera, `mediapipe.ts` runs the Hand Landmarker WASM model on each half of the picture separately (`sides.ts`) once both trackers are in, which doubles its range, `oneEuro.ts` smooths landmark jitter. `tracking.ts` is what the page calls: it runs `mediapipe.ts` and `faces.ts` in `tracking.worker.ts`, or on the page in browsers that can't (Safari before 17). `frameLoop.ts` is the rAF loop: it asks for hands without waiting for them, **mirrors x at source** (`x = 1 - lm.x`) so all downstream code operates in screen-space (left of screen = low x), follows and smooths each hand (`HandTracker`), assigns hands to players, and calls `onFrame` for each new camera frame or hand position (not per display refresh).
 
 **`src/lib/gesture/`** — Pure hand-geometry functions. `assign.ts` splits detected hands into p1 (wristX < 0.5) and p2 (wristX ≥ 0.5). `pinch.ts` tracks a pinch state machine (idle → pinching → holding). `handTracker.ts` gives each hand a stable id, smooths it, owns its pinch state, and keeps it through 200 ms dropouts. `solveHand.ts` picks the one hand a player solves with. `cursor.ts` derives the cursor point from the hand.
 
 **`src/lib/game/`** — Pure game logic (no DOM, no side effects). `state.ts` defines the `GameState` discriminated union and all event/gesture types. `tick.ts` is the main reducer: `tick(state, event, gestures) → { state, events }`, where `events` are moments for the highlights. `board.ts` manages the 3×3 `Board` (cells, correctCount, drag state). `snip.ts` handles rect geometry. `slicer.ts` cuts an `ImageBitmap` into 9 pieces.
 
-**`src/lib/highlights/`** — Match clips. `session.ts` records one match: it owns the match clock, checks faces (`src/lib/vision/faces.ts`), and keeps small JPEG frames in a sliding window (`frameWindow.ts`). `expressions.ts` turns face scores into events, `selector.ts` picks the best windows, and `clipMaker.ts` has `gif.worker.ts` encode them during play, slowly on purpose so tracking stays smooth. `pipeline.svelte.ts` finishes the set when the game ends, `HighlightReel.svelte` plays it before the final screen, and `uploader.ts` sends them to R2 through links signed by `src/routes/api/highlights`. `/highlights/[id]` is the page the QR code opens.
+**`src/lib/highlights/`** — Match clips. `session.ts` records one match: it owns the match clock, checks faces (`src/lib/vision/faces.ts`), and keeps small JPEG frames in a sliding window (`frameWindow.ts`). `expressions.ts` turns face scores into events, `selector.ts` picks the best windows, and `clipMaker.ts` has `gif.worker.ts` encode them during play, slowly on purpose so tracking stays smooth. `pipeline.svelte.ts` finishes the set when the game ends, `HighlightReel.svelte` plays the moments straight from their frames before the final screen (it never waits for GIFs), and `uploader.ts` sends them to R2 through links signed by `src/routes/api/highlights`. `/highlights/[id]` is the page the QR code opens.
 
 **`src/lib/render/`** — Canvas drawing functions. All drawing goes through `App.svelte`'s single `<canvas>` overlay. `drawPuzzle.ts` renders boards; `drawCursor.ts` renders per-player pointers; `drawSnipRect.ts` renders the framing overlay.
 
@@ -70,7 +72,9 @@ webcam → MediaPipe → frameLoop → gesture layer → game tick → canvas re
 - The canvas is shaped by `fitStage()` (`src/lib/render/stage.ts`) to stay close to the video's aspect ratio, so normalized video coordinates map straight onto it. Don't size the canvas to the viewport directly.
 - Touch covers menus, pause and setup only; snipping and solving are hand-tracked. Hand-tracked phases (`isHandsPhase`) freeze while a tablet is upright.
 - Leaderboard uses **IndexedDB** (`src/lib/db/leaderboard.ts`), not localStorage.
-- The tracker loads in parallel with the camera prompt; the frame loop runs before it is ready, and `detectHands` returns `[]` until then. Don't put anything slow ahead of `initHandLandmarker` in `App.svelte`'s `init()`. A second tracker (`extendHandRange`) loads right after; until then the first covers the whole picture at a shorter range.
+- The tracker loads in parallel with the camera prompt; the frame loop runs before it is ready, and `findHands` returns `[]` until then. Don't put anything slow ahead of `loadTracking` in `App.svelte`'s `init()`.
+- Detection never runs on the page's main thread when a worker is possible: each one waits for the GPU, which froze the whole screen. Don't `await` it in the frame loop.
+- A second tracker (`extendRange`) loads right after; until then the first covers the whole picture at a shorter range.
 - Tracker URLs come only from `src/lib/vision/trackerAssets.ts`, shared by the page and `src/service-worker.ts`.
 - The face model loads only after both hand trackers, and highlights must never slow or break the game: face checks are throttled by their own cost.
 - Highlight timestamps use `HighlightSession.clockMs`, not `performance.now()`, so pauses don't appear in clips.

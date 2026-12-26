@@ -2,8 +2,8 @@
   import { onMount, tick } from 'svelte';
   import { openWebcam, listCameras, type WebcamHandle } from '$lib/vision/webcam';
   import { saveCameraId } from '$lib/vision/cameraStorage';
-  import { describeTrackerError, extendHandRange, initHandLandmarker } from '$lib/vision/mediapipe';
-  import { initFaceLandmarker } from '$lib/vision/faces';
+  import { describeTrackerError } from '$lib/vision/mediapipe';
+  import { extendRange, loadFaces, loadTracking } from '$lib/vision/tracking';
   import { startFrameLoop } from '$lib/vision/frameLoop';
   import { game, paused, portrait, camera, volume, tracker } from '$lib/store.svelte';
   import { tick as gameTick, getBoardArea } from '$lib/game/tick';
@@ -109,14 +109,10 @@
 
     // 1. Start everything that doesn't need the player. The tracker download is
     // by far the slowest step, so it must not wait for the camera prompt.
-    const trackerLoad = initHandLandmarker();
+    const trackerLoad = loadTracking();
     trackerLoad
       .then(
-        async () => {
-          tracker.ready = true;
-          // Loading more freezes the page again, so let players see it's ready.
-          await new Promise((resolve) => setTimeout(resolve, 100));
-        },
+        () => (tracker.ready = true),
         () => {} // reported in step 3
       )
       .then(() => {
@@ -124,9 +120,9 @@
         // tracker's way.
         enableMusic();
         cacheForOffline();
-        return tracker.ready ? extendHandRange() : undefined;
+        return extendRange();
       })
-      .then(() => initFaceLandmarker())
+      .then(loadFaces)
       .catch((e) => console.warn('no reaction highlights:', e));
     setSfxVolume(volume.value);
     setMusicVolume(volume.value);
@@ -198,12 +194,22 @@
     return c.stream.getVideoTracks()[0]?.getSettings().deviceId ?? null;
   }
 
+  /**
+   * Leave the graphics chip idle whenever nothing uses the hands. The pause menu
+   * keeps them, or a piece someone is holding would drop when play resumes.
+   */
+  function needsHands(): boolean {
+    const { phase } = game.state;
+    if (phase === 'splash' || phase === 'nicknames') return false;
+    // After the game, only the film of the final reaction looks at them.
+    return phase !== 'result' || highlights !== null;
+  }
+
   function startLoop() {
     if (!cam) return;
     stopLoop = startFrameLoop({
       video: cam.video,
-      // The lobby screens don't use hands, so leave the GPU idle there.
-      shouldDetect: () => game.state.phase !== 'splash' && game.state.phase !== 'nicknames',
+      shouldDetect: needsHands,
       onFrame: (frame, dt) => {
         const gestures = dev.autoplay ? autoplayGestures(game.state) : framesToGestures(frame);
         lastFrame = frame;

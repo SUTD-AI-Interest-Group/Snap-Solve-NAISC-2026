@@ -1,9 +1,11 @@
 import type { HandLandmarker, HandLandmarkerResult } from '@mediapipe/tasks-vision';
-import type { DetectedHand } from './types';
+import type { DetectedHand, Picture } from './types';
 import { SIDE_WIDTH, mergeSides, sideStart, uncrop } from './sides';
-import { MODEL_URL, WASM_BASE, versionFileset } from './trackerAssets';
+import { MODEL_URL, WASM_BASE, siteUrl, versionFileset } from './trackerAssets';
 
 type Delegate = 'GPU' | 'CPU';
+
+const HANDS_PER_SIDE = 2;
 
 /** More detail than this only costs time; the model works on small images. */
 const MAX_CROP_HEIGHT = 720;
@@ -46,9 +48,10 @@ export function extendHandRange(): Promise<void> {
 
 async function create(delegate: Delegate, numHands: number): Promise<HandLandmarker> {
   const { FilesetResolver, HandLandmarker } = await import('@mediapipe/tasks-vision');
-  const fileset = versionFileset(await FilesetResolver.forVisionTasks(WASM_BASE));
+  const fileset = versionFileset(await FilesetResolver.forVisionTasks(siteUrl(WASM_BASE)));
   const tracker = await HandLandmarker.createFromOptions(fileset, {
-    baseOptions: { modelAssetPath: MODEL_URL, delegate },
+    baseOptions: { modelAssetPath: siteUrl(MODEL_URL), delegate },
+    canvas: workerCanvas(),
     runningMode: 'VIDEO',
     numHands,
     minHandDetectionConfidence: 0.5,
@@ -87,24 +90,29 @@ async function loadFirst(): Promise<void> {
     console.warn('GPU hand tracking failed, using the CPU:', e);
     first = { tracker: await create('CPU', everyone), delegate: 'CPU' };
   }
-  performance.mark('tracker-ready');
 }
 
 async function loadSecond(): Promise<void> {
   if (!first) throw new Error('the first has not loaded');
-  second = await create(first.delegate, 2);
-  performance.mark('tracker-extended');
+  second = await create(first.delegate, HANDS_PER_SIDE);
+  // A tracker looks for new hands, its slowest step, whenever it follows fewer
+  // than it was made for. The first was made for everyone's, so with only one
+  // side to watch it would never stop looking. On the page the players would
+  // feel another load, so it stays there.
+  if (typeof document !== 'undefined') return;
+  const everyone = first.tracker;
+  first = { ...first, tracker: await create(first.delegate, HANDS_PER_SIDE) };
+  everyone.close();
 }
 
 /**
- * The first detection compiles GPU shaders, which can freeze the page. Do it on
- * a blank image now, while players are still on the lobby screens.
+ * The first detection compiles GPU shaders, which can take seconds. Do it on a
+ * blank image now, while players are still on the lobby screens.
  */
 function warmUp(l: HandLandmarker) {
-  if (typeof document === 'undefined') return;
-  const blank = document.createElement('canvas');
-  blank.width = blank.height = 64;
-  blank.getContext('2d')?.fillRect(0, 0, 64, 64);
+  const blank = newCanvas(64, 64);
+  if (!blank) return;
+  context2d(blank)?.fillRect(0, 0, 64, 64);
   l.detectForVideo(blank, performance.now());
 }
 
@@ -122,32 +130,57 @@ export function describeTrackerError(e: unknown): string {
 }
 
 /** Detect hands in the current video frame. Empty until hand tracking has loaded. */
-export function detectHands(video: HTMLVideoElement, tsMs: number): DetectedHand[] {
+export function detectHands(picture: Picture, tsMs: number): DetectedHand[] {
   if (!first) return [];
-  if (!second) return toHands(first.tracker.detectForVideo(video, tsMs));
+  if (!second) return toHands(first.tracker.detectForVideo(picture, tsMs));
   const [left, right] = [first.tracker, second].map((tracker, side) => {
-    const crop = cropSide(video, side);
+    const crop = cropSide(picture, side);
     return crop ? toHands(tracker.detectForVideo(crop, tsMs)).map((h) => uncrop(h, side)) : [];
   });
   return mergeSides(left, right);
 }
 
-const crops: HTMLCanvasElement[] = [];
+type Canvas = HTMLCanvasElement | OffscreenCanvas;
 
-function cropSide(video: HTMLVideoElement, side: number): HTMLCanvasElement | null {
-  const { videoWidth: vw, videoHeight: vh } = video;
-  if (!vw || !vh) return null;
-  const scale = Math.min(1, MAX_CROP_HEIGHT / vh);
-  const w = Math.round(vw * SIDE_WIDTH * scale);
-  const h = Math.round(vh * scale);
-  const crop = (crops[side] ??= document.createElement('canvas'));
+/** Null outside a browser. */
+function newCanvas(width: number, height: number): Canvas | null {
+  if (typeof document === 'undefined')
+    return typeof OffscreenCanvas === 'undefined' ? null : new OffscreenCanvas(width, height);
+  return Object.assign(document.createElement('canvas'), { width, height });
+}
+
+const context2d = (canvas: Canvas) =>
+  canvas.getContext('2d') as CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null;
+
+/**
+ * MediaPipe decides from the browser's name whether it can draw in a worker, and
+ * wrongly says no to Chrome on iPad. Giving it a canvas skips that check.
+ */
+export function workerCanvas(): OffscreenCanvas | undefined {
+  if (typeof document !== 'undefined' || typeof OffscreenCanvas === 'undefined') return undefined;
+  return new OffscreenCanvas(1, 1);
+}
+
+const crops: (Canvas | null)[] = [];
+
+function cropSide(picture: Picture, side: number): Canvas | null {
+  const [pw, ph] =
+    'videoWidth' in picture
+      ? [picture.videoWidth, picture.videoHeight]
+      : [picture.width, picture.height];
+  if (!pw || !ph) return null;
+  const scale = Math.min(1, MAX_CROP_HEIGHT / ph);
+  const w = Math.round(pw * SIDE_WIDTH * scale);
+  const h = Math.round(ph * scale);
+  const crop = (crops[side] ??= newCanvas(w, h));
+  if (!crop) return null;
   if (crop.width !== w || crop.height !== h) {
     crop.width = w;
     crop.height = h;
   }
-  const ctx = crop.getContext('2d');
+  const ctx = context2d(crop);
   if (!ctx) return null;
-  ctx.drawImage(video, sideStart(side) * vw, 0, SIDE_WIDTH * vw, vh, 0, 0, w, h);
+  ctx.drawImage(picture, sideStart(side) * pw, 0, SIDE_WIDTH * pw, ph, 0, 0, w, h);
   return crop;
 }
 
