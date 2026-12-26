@@ -1,5 +1,6 @@
 import { HIGHLIGHTS_CONFIG } from '$lib/config';
 import type { GameMeta } from '$lib/game/state';
+import type { ClipFrame } from './clipMaker';
 import type { HighlightWindow } from './selector';
 import type { HighlightSession } from './session';
 import { uploadReel } from './uploader';
@@ -19,13 +20,25 @@ export type PipelineHighlight = {
   url: string;
 };
 
+/** A moment for the recap, played from its frames so it needn't wait for a GIF. */
+export type RecapMoment = { caption: string; frames: ClipFrame[]; durationMs: number };
+
 type Pipeline = {
+  recap: RecapMoment[];
+  /** True once no more moments will join the recap. */
+  recapComplete: boolean;
   stage: PipelineStage;
   landingUrl: string | null;
   highlights: PipelineHighlight[];
 };
 
-const initial = (): Pipeline => ({ stage: 'recording', landingUrl: null, highlights: [] });
+const initial = (): Pipeline => ({
+  recap: [],
+  recapComplete: false,
+  stage: 'recording',
+  landingUrl: null,
+  highlights: []
+});
 
 export const pipeline = $state<Pipeline>(initial());
 
@@ -36,6 +49,19 @@ export function resetPipeline(): void {
   running = null;
   pipeline.highlights.forEach((h) => URL.revokeObjectURL(h.url));
   Object.assign(pipeline, initial());
+}
+
+/** Queue a moment for the recap. */
+export function addToRecap(caption: string, frames: ClipFrame[]): void {
+  if (pipeline.recapComplete || frames.length < 2) return;
+  const durationMs = frames[frames.length - 1].tMs - frames[0].tMs + HIGHLIGHTS_CONFIG.lastFrameMs;
+  pipeline.recap.push({ caption, frames, durationMs });
+}
+
+/** The recap is over or was skipped. Its frames can go; the clips are kept apart. */
+export function endRecap(): void {
+  pipeline.recap = [];
+  pipeline.recapComplete = true;
 }
 
 /** Let go of every clip on this device and stop making more. */
@@ -57,8 +83,9 @@ export function dropLeftovers(): void {
 }
 
 /**
- * Finish a match's clips and upload them. Call as soon as the game ends: clips
- * made during play are shown right away, while the final reaction is filmed.
+ * Finish a match's clips and upload them. Call as soon as the game ends: moments
+ * already filmed go to the recap right away, while the final reaction is filmed
+ * and the clips are made.
  */
 export async function runPipeline(session: HighlightSession, meta: GameMeta): Promise<void> {
   resetPipeline();
@@ -66,7 +93,14 @@ export async function runPipeline(session: HighlightSession, meta: GameMeta): Pr
   signal.addEventListener('abort', () => session.dispose());
   session.hurry();
 
-  const show = async (windows: HighlightWindow[]) => {
+  const recap = async (windows: HighlightWindow[]) => {
+    for (const w of windows) {
+      const frames = await session.footage(w);
+      if (signal.aborted) return;
+      addToRecap(w.caption, frames);
+    }
+  };
+  const finishClips = async (windows: HighlightWindow[]) => {
     for (const w of windows) {
       const clip = await session.makeClip(w);
       if (signal.aborted) return;
@@ -79,12 +113,17 @@ export async function runPipeline(session: HighlightSession, meta: GameMeta): Pr
 
   // The last place is kept for the ending.
   const chosen = session.filmedMoments(HIGHLIGHTS_CONFIG.maxHighlightsPerGame - 1);
-  await show(chosen);
-  if (signal.aborted) return;
+  await recap(chosen);
+  const firstClips = finishClips(chosen);
   await session.filmed;
   if (signal.aborted) return;
   pipeline.stage = 'clipping';
-  await show(session.moreMoments(chosen));
+  const rest = session.moreMoments(chosen);
+  await recap(rest);
+  if (signal.aborted) return;
+  pipeline.recapComplete = true;
+  await firstClips;
+  await finishClips(rest);
   if (signal.aborted) return;
   session.dispose();
   if (pipeline.highlights.length === 0) {

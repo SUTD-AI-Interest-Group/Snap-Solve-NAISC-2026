@@ -5,13 +5,19 @@ function alpha(dt: number, cutoff: number): number {
   return 1 / (1 + tau / dt);
 }
 
+/**
+ * Smooths jitter while a value is still, and follows it closely when it moves.
+ * The defaults are for normalized coordinates, where a fast hand moves about one
+ * unit per second. `beta` multiplies that speed, so a small value (0.01, say)
+ * would smooth moving hands as heavily as still ones and leave the pointer behind.
+ */
 export class OneEuroFilter {
   private prev: number | null = null;
   private prevD: number = 0;
   private lastTime: number | null = null;
   constructor(
-    private minCutoff = 1.0,
-    private beta = 0.01,
+    private minCutoff = 1.5,
+    private beta = 10,
     private dCutoff = 1.0
   ) {}
 

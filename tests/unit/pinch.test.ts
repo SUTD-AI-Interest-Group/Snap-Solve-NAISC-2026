@@ -4,66 +4,79 @@ import {
   advancePinchState,
   type PinchState
 } from '../../src/lib/gesture/pinch';
-import type { Hand } from '../../src/lib/vision/types';
+import type { DetectedHand } from '../../src/lib/vision/types';
 
 function hand(
   thumbTip: [number, number],
   indexTip: [number, number],
   wrist: [number, number] = [0.5, 0.9],
   indexBase: [number, number] = [0.5, 0.5]
-): Hand {
+): DetectedHand {
   const lm = Array.from({ length: 21 }, () => ({ x: 0, y: 0, z: 0 }));
   lm[0] = { x: wrist[0], y: wrist[1], z: 0 };
   lm[4] = { x: thumbTip[0], y: thumbTip[1], z: 0 };
   lm[5] = { x: indexBase[0], y: indexBase[1], z: 0 };
   lm[8] = { x: indexTip[0], y: indexTip[1], z: 0 };
+  lm[17] = { ...lm[5] };
   return { landmarks: lm, confidence: 1 };
 }
 
 describe('normalizedPinchDistance', () => {
   it('returns small value when thumb and index touch', () => {
-    const d = normalizedPinchDistance(hand([0.5, 0.5], [0.5, 0.5]));
-    expect(d).toBeCloseTo(0);
+    expect(normalizedPinchDistance(hand([0.5, 0.5], [0.5, 0.5]), 1)).toBeCloseTo(0);
   });
 
   it('returns larger value when thumb and index are far apart', () => {
-    const d = normalizedPinchDistance(hand([0.5, 0.3], [0.5, 0.7]));
-    expect(d).toBeGreaterThan(0.5);
+    expect(normalizedPinchDistance(hand([0.5, 0.3], [0.5, 0.7]), 1)).toBeGreaterThan(0.5);
+  });
+
+  it('is the same whichever way the hand is turned on a wide camera', () => {
+    const aspect = 16 / 9;
+    // Same hand in real proportions, upright and lying on its side.
+    const upright = hand([0.5, 0.4], [0.5 + 0.1 / aspect, 0.4], [0.5, 0.9], [0.5, 0.6]);
+    const sideways = hand([0.4, 0.5], [0.4, 0.6], [0.5, 0.5], [0.5 + 0.3 / aspect, 0.5]);
+
+    expect(normalizedPinchDistance(upright, aspect)).toBeCloseTo(1 / 3);
+    expect(normalizedPinchDistance(sideways, aspect)).toBeCloseTo(1 / 3);
+  });
+
+  it('uses palm width when the hand points at the camera', () => {
+    const h = hand([0.5, 0.5], [0.5, 0.55], [0.5, 0.55], [0.5, 0.5]);
+    h.landmarks[17] = { x: 0.65, y: 0.5, z: 0 };
+    expect(normalizedPinchDistance(h, 1)).toBeLessThan(0.3);
   });
 });
 
 describe('advancePinchState', () => {
   const idle: PinchState = { kind: 'idle', heldMs: 0 };
+  const holding: PinchState = { kind: 'holding', heldMs: 200, openMs: null };
+  const run = (from: PinchState, distances: number[], dtMs = 33) =>
+    distances.reduce((s, d) => advancePinchState(s, d, dtMs), from).kind;
 
-  it('idle to pinching when distance crosses 0.45 threshold', () => {
-    const next = advancePinchState(idle, 0.4, 16);
-    expect(next.kind).toBe('pinching');
+  it('starts pinching when the fingers close', () => {
+    expect(run(idle, [0.49])).toBe('pinching');
+    expect(run(idle, [0.51])).toBe('idle');
   });
 
-  it('stays idle when distance is above 0.45', () => {
-    const next = advancePinchState(idle, 0.5, 16);
-    expect(next.kind).toBe('idle');
+  it('holds on the third closed frame at 30 fps', () => {
+    expect(run(idle, [0.2, 0.2])).toBe('pinching');
+    expect(run(idle, [0.2, 0.2, 0.2])).toBe('holding');
   });
 
-  it('pinching to holding after 100 ms continuous pinch', () => {
-    let s: PinchState = { kind: 'pinching', heldMs: 0 };
-    s = advancePinchState(s, 0.4, 50);
-    expect(s.kind).toBe('pinching');
-    s = advancePinchState(s, 0.4, 60);
-    expect(s.kind).toBe('holding');
+  it('ignores a single closed frame, even on a slow device', () => {
+    expect(run(idle, [0.2, 0.9], 100)).toBe('idle');
   });
 
-  it('holding to idle when distance rises above 0.55 (hysteresis)', () => {
-    const holding: PinchState = { kind: 'holding', heldMs: 200 };
-    const stillHeld = advancePinchState(holding, 0.5, 16);
-    expect(stillHeld.kind).toBe('holding');
-    const released = advancePinchState(holding, 0.56, 16);
-    expect(released.kind).toBe('idle');
+  it('keeps holding while the fingers are only slightly apart', () => {
+    expect(run(holding, [0.6, 0.6, 0.6, 0.6])).toBe('holding');
   });
 
-  it('pinching to idle if distance jumps back above 0.45 before 100 ms', () => {
-    const pinching: PinchState = { kind: 'pinching', heldMs: 30 };
-    const next = advancePinchState(pinching, 0.5, 16);
-    expect(next.kind).toBe('idle');
+  it('releases once the fingers stay open', () => {
+    expect(run(holding, [0.9, 0.9])).toBe('holding');
+    expect(run(holding, [0.9, 0.9, 0.9])).toBe('idle');
+  });
+
+  it('keeps holding through a single bad frame, even on a slow device', () => {
+    expect(run(holding, [0.9, 0.2, 0.9, 0.2], 100)).toBe('holding');
   });
 });

@@ -2,6 +2,7 @@
   import { game, camera } from '$lib/store.svelte';
   import { isHandsPhase, type Winner } from '$lib/game/state';
   import { dev } from '$lib/dev/dev.svelte';
+  import { trackingStats } from '$lib/vision/tracking';
   import { SCENES, sceneOf, neighbour, finishSolve, type SceneId } from '$lib/dev/scenes';
 
   let { onjump }: { onjump: (_id: SceneId) => void } = $props();
@@ -13,6 +14,31 @@
 
   $effect(() => {
     if (game.state.phase !== 'result') dev.final = false;
+  });
+
+  let speed = $state('');
+
+  // Screen updates and hand checks per second, for judging a real tablet.
+  $effect(() => {
+    let raf = 0;
+    let updates = 0;
+    let since = performance.now();
+    let before = { ...trackingStats };
+    const count = () => {
+      raf = requestAnimationFrame(count);
+      updates++;
+      const now = performance.now();
+      if (now - since < 1000) return;
+      const perSecond = (n: number) => Math.round((n * 1000) / (now - since));
+      const checks = trackingStats.checks - before.checks;
+      const eachMs = checks ? Math.round((trackingStats.totalMs - before.totalMs) / checks) : 0;
+      speed = `Screen ${perSecond(updates)}/s · Hands ${perSecond(checks)}/s, ${eachMs} ms each · Tracking: ${trackingStats.where}`;
+      updates = 0;
+      since = now;
+      before = { ...trackingStats };
+    };
+    raf = requestAnimationFrame(count);
+    return () => cancelAnimationFrame(raf);
   });
 
   function finish(winner: Winner) {
@@ -43,6 +69,7 @@
   onmousedown={(e) => e.preventDefault()}
 >
   {#if open}
+    <p class="font-sans text-xs text-white/80 tabular-nums">{speed}</p>
     <div class="flex flex-wrap justify-center gap-1.5">
       {#each SCENES as scene (scene.id)}
         <button

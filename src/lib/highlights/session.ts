@@ -1,6 +1,7 @@
 import { HIGHLIGHTS_CONFIG } from '$lib/config';
 import type { GameState, HighlightEvent, Phase } from '$lib/game/state';
-import { detectFaces, type Face } from '$lib/vision/faces';
+import type { Face } from '$lib/vision/faces';
+import { findFaces } from '$lib/vision/tracking';
 import type { Frame, PlayerHands, PlayerId } from '$lib/vision/types';
 import { LM } from '$lib/vision/types';
 import { drawClipFrame } from '$lib/render/drawClipFrame';
@@ -28,8 +29,10 @@ export class HighlightSession {
   private canvas = document.createElement('canvas');
   private nextCaptureMs = 0;
   private nextFaceMs = 0;
+  /** Expressions seen since the last update. */
+  private reactions: HighlightEvent[] = [];
   private endedAtMs: number | null = null;
-  private maker = new ClipMaker((w) => this.framesOf(w));
+  private maker = new ClipMaker((w) => this.footage(w));
   /** Moments worth a GIF already. One fewer than we ship, because the win takes a place. */
   private leading: HighlightWindow[] = [];
   private markFilmed = () => {};
@@ -50,7 +53,8 @@ export class HighlightSession {
   ): void {
     this.clockMs += dtMs;
     if (state.phase === 'result') this.endedAtMs ??= this.clockMs;
-    const reactions = this.checkFaces(frame, video);
+    if (this.clockMs >= this.nextFaceMs) void this.checkFaces(frame, video);
+    const reactions = this.reactions.splice(0);
     if (!RECORDED.includes(state.phase)) return;
     this.started = true;
 
@@ -112,7 +116,8 @@ export class HighlightSession {
     return w.endMs <= this.clockMs;
   }
 
-  private async framesOf(window: HighlightWindow): Promise<ClipFrame[]> {
+  /** The frames of a moment, which can be shown before it is a clip. */
+  async footage(window: HighlightWindow): Promise<ClipFrame[]> {
     const frames: ClipFrame[] = [];
     for (const f of this.frames.slice(window)) {
       const image = await f.data;
@@ -139,20 +144,21 @@ export class HighlightSession {
     this.frames.push(this.clockMs, image);
   }
 
-  private checkFaces(frame: Frame, video: HTMLVideoElement): HighlightEvent[] {
-    if (this.clockMs < this.nextFaceMs) return [];
+  private async checkFaces(frame: Frame, video: HTMLVideoElement): Promise<void> {
+    const seenMs = this.clockMs;
+    this.nextFaceMs = Infinity; // one check at a time
     const startedAt = performance.now();
     let faces: Face[] = [];
     try {
-      faces = detectFaces(video, startedAt);
+      faces = await findFaces(video, startedAt);
     } catch (e) {
       // Highlights are a bonus; never let them stop the game.
       console.warn('face check failed (continuing):', e);
     }
     const costMs = performance.now() - startedAt;
     this.nextFaceMs =
-      this.clockMs + Math.max(HIGHLIGHTS_CONFIG.faceIntervalMs, costMs * FACE_COST_FACTOR);
-    return this.detector.update(assignFaces(faces, frame.players), this.clockMs);
+      seenMs + Math.max(HIGHLIGHTS_CONFIG.faceIntervalMs, costMs * FACE_COST_FACTOR);
+    this.reactions.push(...this.detector.update(assignFaces(faces, frame.players), seenMs));
   }
 }
 

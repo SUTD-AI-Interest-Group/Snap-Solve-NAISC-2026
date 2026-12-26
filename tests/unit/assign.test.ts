@@ -4,7 +4,7 @@ import type { Hand } from '../../src/lib/vision/types';
 
 function hand(wristX: number, wristY = 0.5): Hand {
   const lm = Array.from({ length: 21 }, () => ({ x: wristX, y: wristY, z: 0 }));
-  return { landmarks: lm, confidence: 1 };
+  return { landmarks: lm, confidence: 1, id: 0, pinch: 'idle' };
 }
 
 describe('assignHandsToPlayers', () => {

@@ -1,5 +1,7 @@
 import type { FaceLandmarker } from '@mediapipe/tasks-vision';
-import { FACE_MODEL_URL, WASM_BASE, versionFileset } from './trackerAssets';
+import { workerCanvas } from './mediapipe';
+import { FACE_MODEL_URL, WASM_BASE, siteUrl, versionFileset } from './trackerAssets';
+import type { Picture } from './types';
 
 export type Face = {
   /** Face centre, mirrored like hand landmarks (left of screen = low x). */
@@ -25,9 +27,10 @@ export function initFaceLandmarker(): Promise<void> {
 
 async function load(): Promise<void> {
   const { FilesetResolver, FaceLandmarker } = await import('@mediapipe/tasks-vision');
-  const fileset = versionFileset(await FilesetResolver.forVisionTasks(WASM_BASE));
+  const fileset = versionFileset(await FilesetResolver.forVisionTasks(siteUrl(WASM_BASE)));
   landmarker = await FaceLandmarker.createFromOptions(fileset, {
-    baseOptions: { modelAssetPath: FACE_MODEL_URL, delegate: 'GPU' },
+    baseOptions: { modelAssetPath: siteUrl(FACE_MODEL_URL), delegate: 'GPU' },
+    canvas: workerCanvas(),
     runningMode: 'VIDEO',
     numFaces: 2,
     outputFaceBlendshapes: true
@@ -35,9 +38,9 @@ async function load(): Promise<void> {
 }
 
 /** Detect faces in the current video frame. Empty until the model has loaded. */
-export function detectFaces(video: HTMLVideoElement, tsMs: number): Face[] {
+export function detectFaces(picture: Picture, tsMs: number): Face[] {
   if (!landmarker) return [];
-  const res = landmarker.detectForVideo(video, tsMs);
+  const res = landmarker.detectForVideo(picture, tsMs);
   return res.faceLandmarks.map((points, i) => {
     let minX = 1;
     let maxX = 0;

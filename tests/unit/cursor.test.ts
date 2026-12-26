@@ -6,7 +6,7 @@ function hand(thumb: [number, number], index: [number, number]): Hand {
   const lm = Array.from({ length: 21 }, () => ({ x: 0, y: 0, z: 0 }));
   lm[4] = { x: thumb[0], y: thumb[1], z: 0 };
   lm[8] = { x: index[0], y: index[1], z: 0 };
-  return { landmarks: lm, confidence: 1 };
+  return { landmarks: lm, confidence: 1, id: 0, pinch: 'idle' };
 }
 
 describe('getCursorPoint', () => {

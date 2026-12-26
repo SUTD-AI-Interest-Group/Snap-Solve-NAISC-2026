@@ -4,7 +4,7 @@ import { captureSnip } from '$lib/game/snip';
 import type { GameState, PlayerSetup } from '$lib/game/state';
 import type { ClipFrame } from '$lib/highlights/clipMaker';
 import { framesToGif } from '$lib/highlights/clipper';
-import { pipeline } from '$lib/highlights/pipeline.svelte';
+import { addToRecap, pipeline, resetPipeline } from '$lib/highlights/pipeline.svelte';
 import { HIGHLIGHTS_CONFIG } from '$lib/config';
 import { drawClipFrame } from '$lib/render/drawClipFrame';
 import type { Rect } from '$lib/vision/types';
@@ -49,14 +49,24 @@ export async function showSampleClips(
   players: ScenePlayers,
   cancelled: () => boolean
 ): Promise<void> {
+  resetPipeline();
   pipeline.stage = 'clipping';
   const { p1, p2 } = players;
-  for (const [kind, caption] of [
-    ['smile', `Sample: ${p2.name} is all smiles`],
-    ['streak', `Sample: ${p1.name} on a 3-piece streak`],
-    ['winning', `Sample: ${p1.name} solves it!`]
-  ] as const) {
-    const gif = await sampleGif(video, players);
+  const samples = [
+    { kind: 'smile', caption: `Sample: ${p2.name} is all smiles` },
+    { kind: 'streak', caption: `Sample: ${p1.name} on a 3-piece streak` },
+    { kind: 'winning', caption: `Sample: ${p1.name} solves it!` }
+  ] as const;
+  const filmed = [];
+  for (const sample of samples) {
+    const frames = await sampleFrames(video, players);
+    if (cancelled()) return;
+    addToRecap(sample.caption, frames);
+    filmed.push({ ...sample, frames });
+  }
+  pipeline.recapComplete = true;
+  for (const { kind, caption, frames } of filmed) {
+    const gif = await framesToGif(frames, new AbortController().signal, AbortSignal.abort());
     if (cancelled()) return;
     const durationMs = (FRAMES - 1) * FRAME_MS + HIGHLIGHTS_CONFIG.lastFrameMs;
     pipeline.highlights.push({ kind, caption, gif, durationMs, url: URL.createObjectURL(gif) });
@@ -66,7 +76,7 @@ export async function showSampleClips(
 }
 
 /** The current camera picture with a board being solved on top. */
-async function sampleGif(video: HTMLVideoElement, players: ScenePlayers): Promise<Blob> {
+async function sampleFrames(video: HTMLVideoElement, players: ScenePlayers): Promise<ClipFrame[]> {
   const canvas = document.createElement('canvas');
   canvas.width = HIGHLIGHTS_CONFIG.frameWidth;
   canvas.height = Math.round((canvas.width * video.videoHeight) / video.videoWidth);
@@ -82,8 +92,7 @@ async function sampleGif(video: HTMLVideoElement, players: ScenePlayers): Promis
     if (move)
       state = { ...state, p1: { ...state.p1, board: swap(state.p1.board, move.from, move.to) } };
   }
-  const frames: ClipFrame[] = (await Promise.all(images)).flatMap((image, i) =>
+  return (await Promise.all(images)).flatMap((image, i) =>
     image ? { tMs: i * FRAME_MS, image } : []
   );
-  return framesToGif(frames, new AbortController().signal, AbortSignal.abort());
 }

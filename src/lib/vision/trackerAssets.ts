@@ -15,6 +15,10 @@ export const WASM_BASE = '/mediapipe/wasm';
 export const MODEL_URL = versioned('/mediapipe/hand_landmarker.task');
 export const FACE_MODEL_URL = versioned('/mediapipe/face_landmarker.task');
 
+/** Full address of a file on this site. An inlined worker can't resolve a bare path. */
+export const siteUrl = (path: string) =>
+  typeof location === 'undefined' ? path : location.origin + path;
+
 /** Add the cache-busting version to the paths FilesetResolver picked. */
 export function versionFileset<T extends { wasmLoaderPath: string; wasmBinaryPath: string }>(
   fileset: T
