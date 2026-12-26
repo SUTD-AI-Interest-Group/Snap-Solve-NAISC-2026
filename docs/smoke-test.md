@@ -39,6 +39,12 @@ Run on a real device over HTTPS; browser emulation can't reproduce these.
 6. [ ] Switching apps mid-solve and returning shows the pause menu with the timer unchanged and the camera live after Continue.
 7. [ ] The screen stays awake through a full round without being touched.
 
+## Dev panel
+
+1. [ ] Without `?dev` in the address, no dev panel appears.
+2. [ ] With `?dev`, Next steps through all eight screens, and Auto-play finishes a match.
+3. [ ] Win a match with the panel on: the leaderboard doesn't change.
+
 ## Performance acceptance
 
 - Run on the actual demo laptop, with the actual webcam, under approximate booth lighting.
