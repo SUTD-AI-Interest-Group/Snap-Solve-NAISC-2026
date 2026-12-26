@@ -4,6 +4,8 @@ import { drawBoard } from './drawPuzzle';
 import { CANVAS_COLORS } from './theme';
 
 const BOARD_FRACTION = 0.28;
+/** Width that the sizes below were chosen for; other widths scale with it. */
+const DESIGN_WIDTH = 480;
 const MARGIN = 10;
 // drawBoard's borders are sized for a full screen; draw large and scale down.
 const BOARD_SCALE = 1 / 3;
@@ -18,9 +20,14 @@ export function drawClipFrame(
   video: HTMLVideoElement,
   state: GameState
 ): void {
-  const { width, height } = ctx.canvas;
   drawVideoMirrored(ctx, video);
   if (state.phase !== 'solve' && state.phase !== 'result') return;
+
+  const zoom = ctx.canvas.width / DESIGN_WIDTH;
+  const width = DESIGN_WIDTH;
+  const height = ctx.canvas.height / zoom;
+  ctx.save();
+  ctx.scale(zoom, zoom);
 
   const h = height * BOARD_FRACTION;
   const w = (h * width) / height / 1.5;
@@ -46,4 +53,5 @@ export function drawClipFrame(
     ctx.fillText(player.name, x + w / 2, y - 8, w);
     ctx.restore();
   }
+  ctx.restore();
 }

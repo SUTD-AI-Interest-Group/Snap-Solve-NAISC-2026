@@ -7,7 +7,8 @@ export const HIGHLIGHTS_CONFIG = {
   captureFps: 10,
   /** How long a GIF rests on its last frame before looping. */
   lastFrameMs: 100,
-  frameWidth: 480,
+  /** Big enough to fill the screen in the recap without looking blurry. */
+  frameWidth: 640,
   jpegQuality: 0.8,
   /** Each clip runs from `clipBeforeMs` before its moment to `clipAfterMs` after. */
   clipBeforeMs: 7000,
@@ -32,4 +33,4 @@ export const REEL_LIFETIME_MS = 24 * 60 * 60 * 1000;
 /** How long after a game this device may still hold footage the players don't need. */
 export const LEFTOVER_LIFETIME_MS = 10 * 60 * 1000;
 /** Largest GIF the upload endpoint will accept. */
-export const MAX_GIF_BYTES = 15 * 1024 * 1024;
+export const MAX_GIF_BYTES = 25 * 1024 * 1024;

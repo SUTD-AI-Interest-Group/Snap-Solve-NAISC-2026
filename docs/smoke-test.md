@@ -19,7 +19,7 @@ Run before each commit-to-main and before the conference. Browser: Chrome (lates
 7. [ ] Both players locked in → snip thumbnails appear under the countdown overlay with anime.js scale-pop on each digit.
 8. [ ] Solve: pieces render scrambled in a 3×3 grid; slidable pieces glow; pinch over a slidable piece lifts it (it floats with the cursor); release over the empty cell performs the slide; correct count increments; slide SFX plays (once real audio is dropped in).
 9. [ ] Wrong drop: release away from empty cell — piece returns; no slide SFX.
-10. [ ] Win: complete a board → result screen shows the correct winner name, time, and confetti animation.
+10. [ ] Win: complete a board → the final screen shows the correct winner name and time, with a new best time highlighted under "Top times".
 11. [ ] Timeout: wait for the 5:00 timer to expire with mixed correctness → result based on `correctCount` (higher wins; equal is draw).
 12. [ ] Rematch button: returns to Tracking Check with same nicknames.
 13. [ ] New players button: returns to Nicknames blank.
@@ -73,7 +73,7 @@ Needs the R2 variables and CORS policy from the README. Steps 1–4 also work wi
 
 1. [ ] Play a full match. During it, one player smiles broadly, one opens their mouth wide, and the winner celebrates. Hold each for about a second.
 2. [ ] The game stays smooth throughout, on the slowest target tablet too.
-3. [ ] When the match ends, "Game over" appears and up to 3 clips play in turn, the winning move last. The final screen with the QR code follows. "Skip" goes straight to it.
+3. [ ] When the match ends, "Game over" slides over the whole screen, then up to 3 clips play full screen in turn, the winning move last. The final screen with the QR code follows. "Skip" goes straight to it.
 4. [ ] Each clip is about 10 seconds, shows the reaction or the winning move, and the faces aren't dimmed.
 5. [ ] Scan the QR code with a phone: the clips play and "Save" stores the GIF. The phone isn't asked for its camera.
 6. [ ] Talk normally for a match: talking alone makes no "can't believe it" clip.
