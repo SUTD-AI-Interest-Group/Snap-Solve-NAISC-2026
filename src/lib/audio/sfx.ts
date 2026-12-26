@@ -42,6 +42,11 @@ export function playSfx(name: SfxName): void {
   src.start();
 }
 
+/** Resume audio the browser is holding back. Call from a tap or key press. */
+export function unlockSfx() {
+  if (ctx && ctx.state !== 'running') ctx.resume().catch(() => {});
+}
+
 export function setSfxMuted(v: boolean) {
   muted = v;
   applyGain();

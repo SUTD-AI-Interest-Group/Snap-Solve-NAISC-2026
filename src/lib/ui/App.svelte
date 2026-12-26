@@ -4,12 +4,13 @@
   import { saveCameraId } from '$lib/vision/cameraStorage';
   import { initHandLandmarker } from '$lib/vision/mediapipe';
   import { startFrameLoop } from '$lib/vision/frameLoop';
-  import { game, paused, camera, volume } from '$lib/store.svelte';
+  import { game, paused, portrait, camera, volume } from '$lib/store.svelte';
   import { tick as gameTick, getBoardArea } from '$lib/game/tick';
   import { normalizedPinchDistance, advancePinchState, type PinchState } from '$lib/gesture/pinch';
   import { getCursorPoint } from '$lib/gesture/cursor';
   import { captureSnip } from '$lib/game/snip';
   import { sliceSnipInto9Pieces } from '$lib/game/slicer';
+  import { fitStage } from '$lib/render/stage';
   import { resizeCanvasToDisplay, drawVideoMirrored } from '$lib/render/canvas';
   import { drawHandLandmarks } from '$lib/render/drawLandmarks';
   import { drawSnipRect, drawLockedSnip } from '$lib/render/drawSnipRect';
@@ -17,9 +18,10 @@
   import { CANVAS_COLORS } from '$lib/render/theme';
   import { drawCursor, drawPointer } from '$lib/render/drawCursor';
   import type { Frame, Hand, PlayerHands, PlayerId } from '$lib/vision/types';
-  import type { HandGesture, GestureSnapshot } from '$lib/game/state';
-  import { preloadSfx, playSfx, setSfxVolume } from '$lib/audio/sfx';
-  import { playMusic, setMusicVolume } from '$lib/audio/music';
+  import { canPause, isHandsPhase, type HandGesture, type GestureSnapshot } from '$lib/game/state';
+  import { preloadSfx, playSfx, setSfxVolume, unlockSfx } from '$lib/audio/sfx';
+  import { playMusic, setMusicVolume, unlockMusic } from '$lib/audio/music';
+  import { keepAwake } from '$lib/wakeLock';
   import { fade } from 'svelte/transition';
 
   import Splash from './Splash.svelte';
@@ -32,6 +34,7 @@
   import ResultScreen from './ResultScreen.svelte';
   import MuteButton from './MuteButton.svelte';
   import OfflineIndicator from './OfflineIndicator.svelte';
+  import PauseButton from './PauseButton.svelte';
   import PauseMenu from './PauseMenu.svelte';
 
   let cam: WebcamHandle | null = null;
@@ -173,7 +176,8 @@
         const gestures = framesToGestures(frame, dt);
         lastFrame = frame;
         lastGestures = gestures;
-        if (!paused.value) {
+        const needsRotate = portrait.value && isHandsPhase(game.state.phase);
+        if (!paused.value && !needsRotate) {
           game.state = gameTick(game.state, { type: 'tick', dtMs: dt }, gestures);
           reactAudio();
           maybeCaptureLockedSnips();
@@ -382,6 +386,15 @@
   function draw() {
     if (!canvas || !cam) return;
     const cv: HTMLCanvasElement = canvas;
+    const view = cv.parentElement!;
+    const stage = fitStage(
+      view.clientWidth,
+      view.clientHeight,
+      cam.video.videoWidth,
+      cam.video.videoHeight
+    );
+    cv.style.width = `${stage.w}px`;
+    cv.style.height = `${stage.h}px`;
     resizeCanvasToDisplay(cv);
     const ctx = cv.getContext('2d');
     if (!ctx) return;
@@ -499,33 +512,57 @@
     if (e.key === 'Escape') {
       // The ESC menu is available from hand calibration through the end of the
       // game — every phase except the splash/nicknames lobby screens.
-      const p = game.state.phase;
-      if (
-        p === 'trackingCheck' ||
-        p === 'snip' ||
-        p === 'countdown' ||
-        p === 'solve' ||
-        p === 'result'
-      ) {
-        paused.value = !paused.value;
-      }
+      if (canPause(game.state.phase)) paused.value = !paused.value;
     }
   }
 
+  // Hold the screen awake while players use their hands instead of touching it.
+  const handsPhase = $derived(isHandsPhase(game.state.phase));
+  $effect(() => {
+    keepAwake(handsPhase);
+  });
+
+  function onVisibilityChange() {
+    if (document.hidden) {
+      // Tablets background the page whenever someone hits home or lock. Pause,
+      // or the whole absence would come off the timer in one tick.
+      if (isHandsPhase(game.state.phase)) paused.value = true;
+      return;
+    }
+    keepAwake(handsPhase);
+    // iOS pauses the camera element in the background and leaves it paused.
+    if (cam?.video.paused) cam.video.play().catch(() => {});
+  }
+
+  // Tablets block sound until the first tap, and suspend it after backgrounding.
+  function unlockAudio() {
+    unlockSfx();
+    unlockMusic();
+  }
+
   onMount(() => {
+    const unlockEvents = ['click', 'touchend', 'keydown'] as const;
     window.addEventListener('keydown', onKeydown);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    unlockEvents.forEach((e) => window.addEventListener(e, unlockAudio));
     init();
     return () => {
       initToken++; // cancel any in-flight init
       stopLoop?.();
       cam?.stop();
+      keepAwake(false);
       window.removeEventListener('keydown', onKeydown);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      unlockEvents.forEach((e) => window.removeEventListener(e, unlockAudio));
     };
   });
 </script>
 
-<canvas bind:this={canvas} class="fixed inset-0 z-0 h-screen w-screen"></canvas>
+<div class="fixed inset-0 z-0 flex items-center justify-center">
+  <canvas bind:this={canvas} class="h-full w-full shrink-0"></canvas>
+</div>
 
+<PauseButton />
 <MuteButton />
 <OfflineIndicator />
 <RotatePrompt />

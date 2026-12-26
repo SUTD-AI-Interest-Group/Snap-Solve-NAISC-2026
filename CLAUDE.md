@@ -60,5 +60,7 @@ webcam → MediaPipe → frameLoop → gesture layer → game tick → canvas re
 - **Mirroring happens once**, in `frameLoop.ts`. Snip capture in `App.svelte` un-mirrors back to video coords when reading pixels (`unmirror()` helper).
 - **`tick()` is pure**. Never call side-effecting code (audio, canvas, IndexedDB) inside it.
 - In solve phase, `App.svelte` collapses each player to a single hand (`pickSolveHand`) before passing gestures to `tick()` — gesture logic always uses the `left` slot.
+- The canvas is shaped by `fitStage()` (`src/lib/render/stage.ts`) to stay close to the video's aspect ratio, so normalized video coordinates map straight onto it. Don't size the canvas to the viewport directly.
+- Touch covers menus, pause and setup only; snipping and solving are hand-tracked. Hand-tracked phases (`isHandsPhase`) freeze while a tablet is upright.
 - Leaderboard uses **IndexedDB** (`src/lib/db/leaderboard.ts`), not localStorage.
 - Audio (`src/lib/audio/`) degrades gracefully — missing files are silently skipped.

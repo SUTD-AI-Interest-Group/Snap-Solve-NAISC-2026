@@ -8,6 +8,9 @@ export const muted = $state<{ value: boolean }>({ value: false });
 // Master audio volume (0–1), seeded from localStorage and applied on init.
 export const volume = $state<{ value: number }>({ value: loadVolume() });
 export const paused = $state<{ value: boolean }>({ value: false });
+// True while a touch device is held upright. Set by RotatePrompt; App.svelte
+// freezes the hand-tracked phases until the players rotate back.
+export const portrait = $state<{ value: boolean }>({ value: false });
 export const leaderboard = $state<{ scores: Score[] }>({ scores: [] });
 
 // Available cameras + the user's current pick. `selectedId` seeds from the
