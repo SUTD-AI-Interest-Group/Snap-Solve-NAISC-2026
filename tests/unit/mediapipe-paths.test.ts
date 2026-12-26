@@ -53,7 +53,7 @@ describe('mediapipe loading', () => {
     create.mockRejectedValueOnce(new Error('offline'));
     await expect(init()).rejects.toThrow('offline');
     await Promise.all([init(), init()]);
-    expect(create).toHaveBeenCalledTimes(2);
+    expect(create).toHaveBeenCalledTimes(3); // the failure, then one per side
   });
 
   it('falls back to the CPU when the GPU fails its first detection', async () => {
@@ -71,12 +71,26 @@ describe('mediapipe loading', () => {
         close: vi.fn()
       };
       create.mockResolvedValueOnce(broken as unknown as Awaited<ReturnType<typeof create>>);
-      const tracker = await init();
-      expect(tracker).not.toBe(broken);
+      await init();
       expect(broken.close).toHaveBeenCalled();
-      expect(create.mock.calls.map(([, o]) => o.baseOptions?.delegate)).toEqual(['GPU', 'CPU']);
+      expect(create.mock.calls.map(([, o]) => o.baseOptions?.delegate)).toEqual([
+        'GPU',
+        'CPU',
+        'CPU'
+      ]);
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+
+  it('shares one tracker between both players when a second will not load', async () => {
+    const init = await freshInit();
+    const { HandLandmarker: fresh } = await import('@mediapipe/tasks-vision');
+    const only = { detectForVideo: vi.fn(), setOptions: vi.fn() };
+    vi.mocked(fresh.createFromOptions)
+      .mockResolvedValueOnce(only as never)
+      .mockRejectedValueOnce(new Error('out of memory'));
+    await init();
+    expect(only.setOptions).toHaveBeenCalledWith({ numHands: 4 });
   });
 });

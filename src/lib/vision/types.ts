@@ -3,10 +3,20 @@ export type Rect = { x: number; y: number; w: number; h: number };
 
 export type Landmark = { x: number; y: number; z: number };
 
-export type Hand = {
+/** A hand as the model reports it, for one camera frame. */
+export type DetectedHand = {
   landmarks: Landmark[];
   worldLandmarks?: Landmark[];
   confidence: number;
+};
+
+export type PinchKind = 'idle' | 'pinching' | 'holding';
+
+/** A hand followed from frame to frame, with smoothed landmarks. */
+export type Hand = DetectedHand & {
+  /** Stays the same for as long as the hand is in view. */
+  id: number;
+  pinch: PinchKind;
 };
 
 export type PlayerId = 'p1' | 'p2';
@@ -28,5 +38,7 @@ export const LM = {
   WRIST: 0,
   THUMB_TIP: 4,
   INDEX_BASE: 5,
-  INDEX_TIP: 8
+  INDEX_TIP: 8,
+  MIDDLE_BASE: 9,
+  PINKY_BASE: 17
 } as const;

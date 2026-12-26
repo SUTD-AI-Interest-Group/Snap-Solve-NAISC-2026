@@ -33,9 +33,9 @@ webcam → MediaPipe → frameLoop → gesture layer → game tick → canvas re
                                                     Svelte UI overlay
 ```
 
-**`src/lib/vision/`** — I/O layer. `webcam.ts` opens the camera, `mediapipe.ts` runs the Hand Landmarker WASM model, `oneEuro.ts` smooths landmark jitter. `frameLoop.ts` is the rAF loop: it detects hands, **mirrors x at source** (`x = 1 - lm.x`) so all downstream code operates in screen-space (left of screen = low x), applies One Euro filtering, runs once per new camera frame (not per display refresh), assigns hands to players, and calls `onFrame`.
+**`src/lib/vision/`** — I/O layer. `webcam.ts` opens the camera, `mediapipe.ts` runs the Hand Landmarker WASM model on each half of the picture separately (`sides.ts`), which doubles its range, `oneEuro.ts` smooths landmark jitter. `frameLoop.ts` is the rAF loop: it detects hands, **mirrors x at source** (`x = 1 - lm.x`) so all downstream code operates in screen-space (left of screen = low x), follows and smooths each hand (`HandTracker`), runs once per new camera frame (not per display refresh), assigns hands to players, and calls `onFrame`.
 
-**`src/lib/gesture/`** — Pure hand-geometry functions. `assign.ts` splits detected hands into p1 (wristX < 0.5) and p2 (wristX ≥ 0.5). `pinch.ts` tracks a pinch state machine (idle → pinching → holding). `cursor.ts` derives the cursor point from the hand.
+**`src/lib/gesture/`** — Pure hand-geometry functions. `assign.ts` splits detected hands into p1 (wristX < 0.5) and p2 (wristX ≥ 0.5). `pinch.ts` tracks a pinch state machine (idle → pinching → holding). `handTracker.ts` gives each hand a stable id, smooths it, owns its pinch state, and keeps it through 200 ms dropouts. `solveHand.ts` picks the one hand a player solves with. `cursor.ts` derives the cursor point from the hand.
 
 **`src/lib/game/`** — Pure game logic (no DOM, no side effects). `state.ts` defines the `GameState` discriminated union and all event/gesture types. `tick.ts` is the main reducer: `tick(state, event, gestures) → { state, events }`, where `events` are moments for the highlights. `board.ts` manages the 3×3 `Board` (cells, correctCount, drag state). `snip.ts` handles rect geometry. `slicer.ts` cuts an `ImageBitmap` into 9 pieces.
 
@@ -64,8 +64,9 @@ webcam → MediaPipe → frameLoop → gesture layer → game tick → canvas re
 ### Key invariants
 
 - **Mirroring happens once**, in `frameLoop.ts`. Snip capture in `App.svelte` un-mirrors back to video coords when reading pixels (`unmirror()` helper).
+- Pinches are measured on unsmoothed landmarks with the video's aspect ratio. Smoothing them first delays every pinch and release.
 - **`tick()` is pure**. Never call side-effecting code (audio, canvas, IndexedDB) inside it.
-- In solve phase, `App.svelte` collapses each player to a single hand (`pickSolveHand`) before passing gestures to `tick()` — gesture logic always uses the `left` slot.
+- In solve phase, `App.svelte` collapses each player to a single hand (`pickSolveHand` in `src/lib/gesture/solveHand.ts`) before passing gestures to `tick()` — gesture logic always uses the `left` slot.
 - The canvas is shaped by `fitStage()` (`src/lib/render/stage.ts`) to stay close to the video's aspect ratio, so normalized video coordinates map straight onto it. Don't size the canvas to the viewport directly.
 - Touch covers menus, pause and setup only; snipping and solving are hand-tracked. Hand-tracked phases (`isHandsPhase`) freeze while a tablet is upright.
 - Leaderboard uses **IndexedDB** (`src/lib/db/leaderboard.ts`), not localStorage.

@@ -1,7 +1,7 @@
-import type { Frame, Hand } from './types';
+import type { Frame } from './types';
 import { detectHands } from './mediapipe';
-import { OneEuroPointFilter } from './oneEuro';
 import { assignHandsToPlayers } from '../gesture/assign';
+import { HandTracker } from '../gesture/handTracker';
 
 export type FrameLoopOptions = {
   video: HTMLVideoElement;
@@ -24,7 +24,7 @@ export function startFrameLoop({
   let raf = 0;
   let last = performance.now();
   let lastVideoTime = -1;
-  const filters = new Map<string, OneEuroPointFilter>();
+  const tracker = new HandTracker();
   let stopped = false;
 
   function tick() {
@@ -40,24 +40,16 @@ export function startFrameLoop({
     lastVideoTime = video.currentTime;
     last = now;
 
-    const hands: Hand[] = shouldDetect() ? detectHands(video, now) : [];
+    const detected = shouldDetect() ? detectHands(video, now) : [];
     // Mirror x at source: the video is displayed mirrored, so every downstream
     // module thinks in "screen space" (left of screen = low x). Snip capture
     // is the only place that converts back to the unmirrored video frame.
-    const smoothed = hands.map((h, hi) => ({
+    const mirrored = detected.map((h) => ({
       ...h,
-      landmarks: h.landmarks.map((lm, li) => {
-        const key = `${hi}:${li}`;
-        let f = filters.get(key);
-        if (!f) {
-          f = new OneEuroPointFilter();
-          filters.set(key, f);
-        }
-        const p = f.filter({ x: 1 - lm.x, y: lm.y }, now);
-        return { x: p.x, y: p.y, z: lm.z };
-      })
+      landmarks: h.landmarks.map((lm) => ({ x: 1 - lm.x, y: lm.y, z: lm.z }))
     }));
-    const players = assignHandsToPlayers(smoothed);
+    const aspect = video.videoWidth / video.videoHeight || 16 / 9;
+    const players = assignHandsToPlayers(tracker.update(mirrored, now, aspect));
     const frame: Frame = { timestamp: now, fps: dt > 0 ? 1000 / dt : 0, players };
     onFrame(frame, dt);
   }

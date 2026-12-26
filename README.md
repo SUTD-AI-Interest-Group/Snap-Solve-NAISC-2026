@@ -146,7 +146,6 @@ Push to GitHub and connect the repo on Netlify. The game itself is prerendered; 
 
 Tracked here, not blocking the conference demo:
 
-- **OneEuro filter key stability** (`src/lib/vision/frameLoop.ts:28`): re-key by MediaPipe handedness after verifying with logging that hand order swaps in practice.
 - Snip preview on the result screen (show the captured snip next to the final board).
 - Move the remaining tunable constants into `src/lib/config.ts`.
 - Admin keyboard shortcut to skip phases for booth troubleshooting.

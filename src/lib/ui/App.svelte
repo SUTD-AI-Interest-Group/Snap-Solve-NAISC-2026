@@ -10,8 +10,8 @@
   import { HighlightSession } from '$lib/highlights/session';
   import { LEFTOVER_LIFETIME_MS, REEL_LIFETIME_MS } from '$lib/config';
   import { dropClips, dropLeftovers, runPipeline } from '$lib/highlights/pipeline.svelte';
-  import { normalizedPinchDistance, advancePinchState, type PinchState } from '$lib/gesture/pinch';
   import { getCursorPoint } from '$lib/gesture/cursor';
+  import { pickSolveHand } from '$lib/gesture/solveHand';
   import { captureSnip } from '$lib/game/snip';
   import { sliceSnipInto9Pieces } from '$lib/game/slicer';
   import { fitStage } from '$lib/render/stage';
@@ -21,7 +21,7 @@
   import { drawBoard } from '$lib/render/drawPuzzle';
   import { CANVAS_COLORS } from '$lib/render/theme';
   import { drawCursor, drawPointer } from '$lib/render/drawCursor';
-  import type { Frame, Hand, PlayerHands, PlayerId } from '$lib/vision/types';
+  import type { Frame, Hand, PlayerId } from '$lib/vision/types';
   import {
     canPause,
     isHandsPhase,
@@ -109,7 +109,7 @@
 
     // 1. Start everything that doesn't need the player. The tracker download is
     // by far the slowest step, so it must not wait for the camera prompt.
-    const trackerLoad = initHandLandmarker(4);
+    const trackerLoad = initHandLandmarker();
     trackerLoad
       .then(
         () => (tracker.ready = true),
@@ -199,7 +199,7 @@
       // The lobby screens don't use hands, so leave the GPU idle there.
       shouldDetect: () => game.state.phase !== 'splash' && game.state.phase !== 'nicknames',
       onFrame: (frame, dt) => {
-        const gestures = dev.autoplay ? autoplayGestures(game.state) : framesToGestures(frame, dt);
+        const gestures = dev.autoplay ? autoplayGestures(game.state) : framesToGestures(frame);
         lastFrame = frame;
         lastGestures = gestures;
         const held = (portrait.value || dev.frozen) && isHandsPhase(game.state.phase);
@@ -349,65 +349,33 @@
     init();
   }
 
-  const pinches: Record<string, PinchState> = {
-    'p1.left': { kind: 'idle', heldMs: 0 },
-    'p1.right': { kind: 'idle', heldMs: 0 },
-    'p2.left': { kind: 'idle', heldMs: 0 },
-    'p2.right': { kind: 'idle', heldMs: 0 }
-  };
   let lastSlideCounts = { p1: -1, p2: -1 };
   let lastHeldBy = { p1: false as boolean, p2: false as boolean };
   let prevPhase = '';
 
-  function handToGesture(h: Hand | null, slot: string, dtMs: number): HandGesture {
-    if (!h) {
-      pinches[slot] = { kind: 'idle', heldMs: 0 };
-      return { present: false, pinch: 'idle', cursor: { x: 0, y: 0 } };
-    }
-    const d = normalizedPinchDistance(h);
-    pinches[slot] = advancePinchState(pinches[slot], d, dtMs);
-    const k = pinches[slot].kind;
-    return {
-      present: true,
-      pinch: k === 'pinching' ? 'pinching' : k === 'holding' ? 'holding' : 'idle',
-      cursor: getCursorPoint(h)
-    };
+  function handToGesture(h: Hand | null): HandGesture {
+    if (!h) return { present: false, pinch: 'idle', cursor: { x: 0, y: 0 } };
+    return { present: true, pinch: h.pinch, cursor: getCursorPoint(h) };
   }
 
-  // Solve phase rule: each player uses ONE hand to drag and swap pieces.
-  // When both hands are visible in a player's half, pick the one closest
-  // to that player's board horizontally — the hand reaching toward the
-  // puzzle. Collapse it into the `left` slot and null the other so the
-  // existing pinch + cursor logic naturally tracks a single hand per player.
-  function pickSolveHand(hands: PlayerHands, player: PlayerId): PlayerHands {
-    if (!hands.left && !hands.right) return { left: null, right: null };
-    if (!hands.left && hands.right) return { left: hands.right, right: null };
-    if (hands.left && !hands.right) return { left: hands.left, right: null };
+  // Solve phase rule: each player uses ONE hand to drag and swap pieces, always
+  // passed on in the `left` slot.
+  const solveHandIds: Record<PlayerId, number | null> = { p1: null, p2: null };
+
+  function solveGesture(f: Frame, player: PlayerId) {
     const area = getBoardArea(player);
-    const center = area.x + area.w / 2;
-    const lc = getCursorPoint(hands.left!);
-    const rc = getCursorPoint(hands.right!);
-    return Math.abs(lc.x - center) <= Math.abs(rc.x - center)
-      ? { left: hands.left, right: null }
-      : { left: hands.right, right: null };
+    const hand = pickSolveHand(f.players[player], area.x + area.w / 2, solveHandIds[player]);
+    solveHandIds[player] = hand?.id ?? null;
+    return { left: handToGesture(hand), right: handToGesture(null) };
   }
 
-  function framesToGestures(f: Frame, dt: number): GestureSnapshot {
-    let p1Hands = f.players.p1;
-    let p2Hands = f.players.p2;
-    if (game.state.phase === 'solve') {
-      p1Hands = pickSolveHand(p1Hands, 'p1');
-      p2Hands = pickSolveHand(p2Hands, 'p2');
-    }
+  function framesToGestures(f: Frame): GestureSnapshot {
+    if (game.state.phase === 'solve')
+      return { p1: solveGesture(f, 'p1'), p2: solveGesture(f, 'p2') };
+    const { p1, p2 } = f.players;
     return {
-      p1: {
-        left: handToGesture(p1Hands.left, 'p1.left', dt),
-        right: handToGesture(p1Hands.right, 'p1.right', dt)
-      },
-      p2: {
-        left: handToGesture(p2Hands.left, 'p2.left', dt),
-        right: handToGesture(p2Hands.right, 'p2.right', dt)
-      }
+      p1: { left: handToGesture(p1.left), right: handToGesture(p1.right) },
+      p2: { left: handToGesture(p2.left), right: handToGesture(p2.right) }
     };
   }
 
