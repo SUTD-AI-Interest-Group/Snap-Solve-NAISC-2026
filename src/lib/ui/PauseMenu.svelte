@@ -4,11 +4,8 @@
   import { initialState } from '$lib/game/state';
   import { playMusic, setMusicVolume } from '$lib/audio/music';
   import { setSfxVolume } from '$lib/audio/sfx';
+  import { cameraLabel } from '$lib/vision/webcam';
   import { saveVolume } from '$lib/audio/volumeStorage';
-
-  function cameraLabel(d: MediaDeviceInfo, i: number): string {
-    return d.label || `Camera ${i + 1}`;
-  }
 
   const volumePct = $derived(Math.round(volume.value * 100));
 

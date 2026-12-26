@@ -12,10 +12,21 @@ export const leaderboard = $state<{ scores: Score[] }>({ scores: [] });
 
 // Available cameras + the user's current pick. `selectedId` seeds from the
 // last-used camera (localStorage); App.svelte owns the camera lifecycle and
-// re-opens the webcam when this changes.
-export const camera = $state<{ list: MediaDeviceInfo[]; selectedId: string | null }>({
+// re-opens the webcam when this changes. `activeId` and `stream` describe the
+// camera that is actually open (stream is null while switching), and `error`
+// explains the last failed switch.
+export const camera = $state<{
+  list: MediaDeviceInfo[];
+  selectedId: string | null;
+  activeId: string | null;
+  stream: MediaStream | null;
+  error: string | null;
+}>({
   list: [],
-  selectedId: loadCameraId()
+  selectedId: loadCameraId(),
+  activeId: null,
+  stream: null,
+  error: null
 });
 
 export async function refreshLeaderboard() {
