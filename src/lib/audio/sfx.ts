@@ -32,6 +32,11 @@ export async function preloadSfx(): Promise<void> {
   );
 }
 
+/** Resume audio the browser has blocked or suspended. Call from a user gesture. */
+export function resumeSfx(): void {
+  if (ctx && ctx.state !== 'running') ctx.resume().catch(() => {});
+}
+
 export function playSfx(name: SfxName): void {
   if (muted || !ctx || !masterGain) return;
   const buf = buffers.get(name);

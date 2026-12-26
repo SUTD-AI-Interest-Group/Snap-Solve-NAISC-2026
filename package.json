@@ -18,6 +18,9 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@fontsource-variable/fredoka": "^6.0.0",
+    "@fontsource/lilita-one": "^6.0.0",
+    "@fontsource/press-start-2p": "^6.0.0",
     "@phosphor-icons/core": "^2.1.1",
     "@sveltejs/adapter-auto": "^3.2.5",
     "@sveltejs/kit": "^2.8.0",

@@ -107,9 +107,9 @@
 </script>
 
 <section
-  class="pointer-events-auto absolute inset-0 z-40 flex flex-col items-center justify-center gap-6 overflow-hidden bg-black/85"
+  class="pointer-events-auto absolute inset-0 z-40 flex flex-col items-center justify-center-safe gap-6 overflow-x-hidden overflow-y-auto bg-black/85 py-6"
 >
-  <div bind:this={confettiEl} class="pointer-events-none absolute inset-0">
+  <div bind:this={confettiEl} class="pointer-events-none absolute inset-0 overflow-hidden">
     {#each Array(40) as _, i}
       <span
         class="absolute top-1/3 left-1/2 inline-block h-3 w-3 rounded"

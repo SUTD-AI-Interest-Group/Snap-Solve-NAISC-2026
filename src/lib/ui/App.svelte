@@ -4,12 +4,13 @@
   import { saveCameraId } from '$lib/vision/cameraStorage';
   import { initHandLandmarker } from '$lib/vision/mediapipe';
   import { startFrameLoop } from '$lib/vision/frameLoop';
-  import { game, paused, camera, volume } from '$lib/store.svelte';
+  import { game, paused, portrait, camera, volume, tracker } from '$lib/store.svelte';
   import { tick as gameTick, getBoardArea } from '$lib/game/tick';
   import { normalizedPinchDistance, advancePinchState, type PinchState } from '$lib/gesture/pinch';
   import { getCursorPoint } from '$lib/gesture/cursor';
   import { captureSnip } from '$lib/game/snip';
   import { sliceSnipInto9Pieces } from '$lib/game/slicer';
+  import { fitStage } from '$lib/render/stage';
   import { resizeCanvasToDisplay, drawVideoMirrored } from '$lib/render/canvas';
   import { drawHandLandmarks } from '$lib/render/drawLandmarks';
   import { drawSnipRect, drawLockedSnip } from '$lib/render/drawSnipRect';
@@ -17,9 +18,11 @@
   import { CANVAS_COLORS } from '$lib/render/theme';
   import { drawCursor, drawPointer } from '$lib/render/drawCursor';
   import type { Frame, Hand, PlayerHands, PlayerId } from '$lib/vision/types';
-  import type { HandGesture, GestureSnapshot } from '$lib/game/state';
-  import { preloadSfx, playSfx, setSfxVolume } from '$lib/audio/sfx';
-  import { playMusic, setMusicVolume } from '$lib/audio/music';
+  import { canPause, isHandsPhase, type HandGesture, type GestureSnapshot } from '$lib/game/state';
+  import { preloadSfx, playSfx, setSfxVolume, resumeSfx } from '$lib/audio/sfx';
+  import { enableMusic, playMusic, resumeMusic, setMusicVolume } from '$lib/audio/music';
+  import { keepAwake } from '$lib/wakeLock';
+  import { cacheForOffline } from '$lib/pwa';
   import { fade } from 'svelte/transition';
 
   import Splash from './Splash.svelte';
@@ -32,14 +35,12 @@
   import ResultScreen from './ResultScreen.svelte';
   import MuteButton from './MuteButton.svelte';
   import OfflineIndicator from './OfflineIndicator.svelte';
+  import PauseButton from './PauseButton.svelte';
   import PauseMenu from './PauseMenu.svelte';
 
   let cam: WebcamHandle | null = null;
   let stopLoop: (() => void) | null = null;
-  // deviceId of the currently-open camera; lets us tell a real switch apart
-  // from the selector simply reflecting the active camera.
-  let currentDeviceId: string | null = null;
-  let switching = false;
+  let switching = $state(false);
   let permError = $state<string | null>(null);
   let trackingError = $state<string | null>(null);
   let initializing = $state(true);
@@ -73,6 +74,14 @@
     }
   }
 
+  function teardown() {
+    stopLoop?.();
+    stopLoop = null;
+    cam?.stop();
+    cam = null;
+    camera.stream = null;
+  }
+
   async function init() {
     const myToken = ++initToken;
     permError = null;
@@ -80,21 +89,26 @@
     initializing = true;
 
     // Tear down any partial state from a previous attempt.
-    stopLoop?.();
-    stopLoop = null;
-    cam?.stop();
-    cam = null;
+    teardown();
 
-    // 1. Audio (best-effort, never fatal).
-    try {
-      await preloadSfx();
-      setSfxVolume(volume.value);
-      setMusicVolume(volume.value);
-      playMusic('lobby');
-    } catch (e) {
-      console.warn('audio init failed (continuing):', e);
-    }
-    if (myToken !== initToken) return;
+    // 1. Start everything that doesn't need the player. The tracker download is
+    // by far the slowest step, so it must not wait for the camera prompt.
+    const trackerLoad = initHandLandmarker(4);
+    trackerLoad
+      .then(
+        () => (tracker.ready = true),
+        () => {} // reported in step 3
+      )
+      .then(() => {
+        // Music and the offline copy are several MB; keep them out of the
+        // tracker's way.
+        enableMusic();
+        cacheForOffline();
+      });
+    setSfxVolume(volume.value);
+    setMusicVolume(volume.value);
+    playMusic('lobby');
+    preloadSfx().catch((e) => console.warn('audio init failed (continuing):', e));
 
     // 2. Camera — this is the only step that legitimately maps to "camera access needed".
     try {
@@ -125,39 +139,36 @@
       cam = null;
       return;
     }
+    camera.stream = cam.stream;
     // Record the camera we actually opened, then enumerate the rest. Labels
     // only populate after permission is granted, so this must come after open.
-    currentDeviceId = activeDeviceId(cam) ?? camera.selectedId;
-    saveCameraId(currentDeviceId);
-    camera.list = await listCameras();
+    camera.activeId = activeDeviceId(cam) ?? camera.selectedId;
+    saveCameraId(camera.activeId);
+    const cameras = await listCameras();
     if (myToken !== initToken) {
       cam?.stop();
       cam = null;
       return;
     }
+    camera.list = cameras;
     // Reflect the live camera in the selector without retriggering a switch.
-    if (camera.selectedId !== currentDeviceId) camera.selectedId = currentDeviceId;
+    if (camera.selectedId !== camera.activeId) camera.selectedId = camera.activeId;
+
+    // Show the camera right away; hands join in once the tracker is ready.
+    startLoop();
 
     // 3. MediaPipe — wasm + model load. Separate error category.
     try {
-      await initHandLandmarker(4);
+      await trackerLoad;
     } catch (e) {
       if (myToken !== initToken) return;
       const msg = (e as { message?: string } | null)?.message ?? String(e);
       trackingError = `Hand tracking failed to load: ${msg}. Check your internet connection and click Retry.`;
-      cam?.stop();
-      cam = null;
+      teardown();
       initializing = false;
       return;
     }
-    if (myToken !== initToken) {
-      cam?.stop();
-      cam = null;
-      return;
-    }
-
-    // 4. Start the frame loop.
-    startLoop();
+    if (myToken !== initToken) return;
     initializing = false;
   }
 
@@ -169,11 +180,14 @@
     if (!cam) return;
     stopLoop = startFrameLoop({
       video: cam.video,
+      // The lobby screens don't use hands, so leave the GPU idle there.
+      shouldDetect: () => game.state.phase !== 'splash' && game.state.phase !== 'nicknames',
       onFrame: (frame, dt) => {
         const gestures = framesToGestures(frame, dt);
         lastFrame = frame;
         lastGestures = gestures;
-        if (!paused.value) {
+        const needsRotate = portrait.value && isHandsPhase(game.state.phase);
+        if (!paused.value && !needsRotate) {
           game.state = gameTick(game.state, { type: 'tick', dtMs: dt }, gestures);
           reactAudio();
           maybeCaptureLockedSnips();
@@ -184,28 +198,36 @@
   }
 
   // Re-open the webcam on a different device, reusing the already-loaded
-  // MediaPipe model. Driven by the camera selector on the Nicknames screen.
+  // MediaPipe model. Driven by the camera selectors on the Nicknames screen
+  // and in the pause menu.
   async function switchCamera(deviceId: string) {
     if (switching || initializing || !stopLoop) return;
     switching = true;
-    const prevId = currentDeviceId;
+    const prevId = camera.activeId;
     stopLoop();
     stopLoop = null;
     cam?.stop();
     cam = null;
+    camera.stream = null;
+    camera.error = null;
     try {
       cam = await openWebcam(deviceId);
-      currentDeviceId = activeDeviceId(cam) ?? deviceId;
-      saveCameraId(currentDeviceId);
+      camera.activeId = activeDeviceId(cam) ?? deviceId;
+      camera.stream = cam.stream;
+      saveCameraId(camera.activeId);
+      // Leave selectedId alone if the user has already picked another camera.
+      if (camera.selectedId === deviceId) camera.selectedId = camera.activeId;
       camera.list = await listCameras();
       startLoop();
     } catch (e) {
       // Switch failed (camera busy / removed). Restore the previous camera.
       try {
         cam = await openWebcam(prevId ?? undefined);
-        currentDeviceId = activeDeviceId(cam) ?? prevId;
-        saveCameraId(currentDeviceId);
-        camera.selectedId = currentDeviceId;
+        camera.activeId = activeDeviceId(cam) ?? prevId;
+        camera.stream = cam.stream;
+        saveCameraId(camera.activeId);
+        if (camera.selectedId === deviceId) camera.selectedId = camera.activeId;
+        camera.error = "That camera couldn't be opened, so the previous one is still in use.";
         startLoop();
       } catch {
         permError = describeCameraError(e);
@@ -217,8 +239,11 @@
 
   // React to the user picking a different camera in the selector.
   $effect(() => {
+    // Checked first so this re-runs when a switch finishes, which picks up any
+    // selection made (or cancelled) while it was in progress.
+    if (switching || initializing) return;
     const id = camera.selectedId;
-    if (id && id !== currentDeviceId && stopLoop && !switching && !initializing) {
+    if (id && id !== camera.activeId && stopLoop) {
       switchCamera(id);
     }
   });
@@ -382,6 +407,15 @@
   function draw() {
     if (!canvas || !cam) return;
     const cv: HTMLCanvasElement = canvas;
+    const view = cv.parentElement!;
+    const stage = fitStage(
+      view.clientWidth,
+      view.clientHeight,
+      cam.video.videoWidth,
+      cam.video.videoHeight
+    );
+    cv.style.width = `${stage.w}px`;
+    cv.style.height = `${stage.h}px`;
     resizeCanvasToDisplay(cv);
     const ctx = cv.getContext('2d');
     if (!ctx) return;
@@ -499,33 +533,57 @@
     if (e.key === 'Escape') {
       // The ESC menu is available from hand calibration through the end of the
       // game — every phase except the splash/nicknames lobby screens.
-      const p = game.state.phase;
-      if (
-        p === 'trackingCheck' ||
-        p === 'snip' ||
-        p === 'countdown' ||
-        p === 'solve' ||
-        p === 'result'
-      ) {
-        paused.value = !paused.value;
-      }
+      if (canPause(game.state.phase)) paused.value = !paused.value;
     }
   }
 
+  // Hold the screen awake while players use their hands instead of touching it.
+  const handsPhase = $derived(isHandsPhase(game.state.phase));
+  $effect(() => {
+    keepAwake(handsPhase);
+  });
+
+  function onVisibilityChange() {
+    if (document.hidden) {
+      // Tablets background the page whenever someone hits home or lock. Pause,
+      // or the whole absence would come off the timer in one tick.
+      if (isHandsPhase(game.state.phase)) paused.value = true;
+      return;
+    }
+    keepAwake(handsPhase);
+    // iOS pauses the camera element in the background and leaves it paused.
+    if (cam?.video.paused) cam.video.play().catch(() => {});
+  }
+
+  // Tablets block sound until the first tap, and suspend it after backgrounding.
+  function unlockAudio() {
+    resumeSfx();
+    resumeMusic();
+  }
+
   onMount(() => {
+    const unlockEvents = ['click', 'touchend', 'keydown'] as const;
     window.addEventListener('keydown', onKeydown);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    unlockEvents.forEach((e) => window.addEventListener(e, unlockAudio));
     init();
     return () => {
       initToken++; // cancel any in-flight init
       stopLoop?.();
       cam?.stop();
+      keepAwake(false);
       window.removeEventListener('keydown', onKeydown);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      unlockEvents.forEach((e) => window.removeEventListener(e, unlockAudio));
     };
   });
 </script>
 
-<canvas bind:this={canvas} class="fixed inset-0 z-0 h-screen w-screen"></canvas>
+<div class="fixed inset-0 z-0 flex items-center justify-center">
+  <canvas bind:this={canvas} class="h-full w-full shrink-0"></canvas>
+</div>
 
+<PauseButton />
 <MuteButton />
 <OfflineIndicator />
 <RotatePrompt />

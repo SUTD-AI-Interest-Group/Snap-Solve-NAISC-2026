@@ -27,6 +27,18 @@ Run before each commit-to-main and before the conference. Browser: Chrome (lates
 15. [ ] Deny camera permission in a fresh incognito window → friendly modal with a working Retry that reloads after re-granting.
 16. [ ] FPS (Chrome devtools Performance panel, "Frames per second" meter): sustained ≥ 20 FPS with 4 hands present on the demo laptop.
 
+## Tablet (iPad and Android)
+
+Run on a real device over HTTPS; browser emulation can't reproduce these.
+
+1. [ ] Splash says "Tap to play", and the first tap starts the music.
+2. [ ] Nicknames: with the on-screen keyboard open, both fields and "Let's go!" stay visible. The keyboard's Next key moves to the empty field.
+3. [ ] The camera picture isn't visibly squashed (thin bars above and below on 4:3 iPads are expected).
+4. [ ] The pause button (top-left) opens the menu, and the mute button silences the music.
+5. [ ] Turning the tablet upright mid-solve shows "Rotate your tablet" and stops the timer; turning it back resumes.
+6. [ ] Switching apps mid-solve and returning shows the pause menu with the timer unchanged and the camera live after Continue.
+7. [ ] The screen stays awake through a full round without being touched.
+
 ## Performance acceptance
 
 - Run on the actual demo laptop, with the actual webcam, under approximate booth lighting.
@@ -36,11 +48,17 @@ Run before each commit-to-main and before the conference. Browser: Chrome (lates
 
 1. [ ] Visit production URL while online; let splash render.
 2. [ ] DevTools → Application → Service Workers → confirm `service-worker.js` is `activated and running`.
-3. [ ] DevTools → Application → Cache Storage → confirm `snap-solve-<version>` is populated (includes `/mediapipe/wasm/`, `/mediapipe/hand_landmarker.task`, `/audio/*`, app shell).
+3. [ ] DevTools → Application → Cache Storage → confirm `snap-solve-<version>` holds the app shell (including `/`) and, about a minute after hand tracking starts, `snap-solve-large-v1` holds five files: three under `/mediapipe/` and the two music loops.
 4. [ ] DevTools → Network → check "Offline".
 5. [ ] Hard refresh (Ctrl/Cmd+Shift+R). Splash must render, tracking-check must work, one full game round must complete.
-6. [ ] Confirm the "Offline" pill is visible in top-left (network indicator; doesn't itself verify SW cache use).
+6. [ ] Confirm the "Offline" pill is visible in bottom-left (network indicator; doesn't itself verify SW cache use).
 7. [ ] Toggle Network back online; pill disappears.
+
+## Phones
+
+1. [ ] Open the site on a phone: the "open it on a tablet or computer" splash appears, in both orientations, with no camera prompt.
+2. [ ] "Send the link" opens the share sheet.
+3. [ ] Open it on an iPad and an Android tablet: the game itself loads.
 
 ## Conference-day pre-flight
 

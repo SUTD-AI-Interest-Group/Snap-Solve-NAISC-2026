@@ -17,7 +17,7 @@
   >
     {timer}
   </div>
-  <div class="absolute top-4 left-6 flex items-baseline gap-3">
+  <div class="absolute top-5 left-22 flex items-baseline gap-3">
     <span class="font-display text-3xl tracking-tight md:text-4xl" style="color: var(--color-p1)"
       >{p1?.name}</span
     >
@@ -25,7 +25,7 @@
       >{p1?.board.correctCount}/9</span
     >
   </div>
-  <div class="absolute top-4 right-6 flex items-baseline gap-3">
+  <div class="absolute top-5 right-22 flex items-baseline gap-3">
     <span class="font-mono text-base opacity-85 md:text-lg" style="color: var(--color-p2)"
       >{p2?.board.correctCount}/9</span
     >

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { game } from '$lib/store.svelte';
+  import { game, tracker } from '$lib/store.svelte';
 
   const READY_TARGET = 2000;
 
@@ -12,7 +12,7 @@
 
 <div class="pointer-events-none absolute inset-0 z-20">
   <div class="absolute inset-y-0 left-1/2 w-px bg-white/30"></div>
-  <div class="absolute top-8 left-0 w-1/2 px-8">
+  <div class="absolute top-8 left-0 w-1/2 px-20">
     <h3
       class="font-display mb-3 text-center text-4xl tracking-tight md:text-5xl"
       style="color: var(--color-p1)"
@@ -20,7 +20,7 @@
       {p1Name}
     </h3>
     <p class="mb-4 text-center font-sans text-lg font-medium opacity-85 md:text-xl">
-      Hold both hands in view
+      {tracker.ready ? 'Hold both hands in view' : 'Getting hand tracking ready…'}
     </p>
     <div class="h-4 w-full overflow-hidden rounded-full bg-white/10">
       <div
@@ -32,7 +32,7 @@
       ></div>
     </div>
   </div>
-  <div class="absolute top-8 right-0 w-1/2 px-8">
+  <div class="absolute top-8 right-0 w-1/2 px-20">
     <h3
       class="font-display mb-3 text-center text-4xl tracking-tight md:text-5xl"
       style="color: var(--color-p2)"
@@ -40,7 +40,7 @@
       {p2Name}
     </h3>
     <p class="mb-4 text-center font-sans text-lg font-medium opacity-85 md:text-xl">
-      Hold both hands in view
+      {tracker.ready ? 'Hold both hands in view' : 'Getting hand tracking ready…'}
     </p>
     <div class="h-4 w-full overflow-hidden rounded-full bg-white/10">
       <div

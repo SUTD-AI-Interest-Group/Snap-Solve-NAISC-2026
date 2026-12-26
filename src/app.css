@@ -28,12 +28,25 @@ body {
   height: 100%;
   margin: 0;
   overflow: hidden;
+  /* Kiosk-style touch: no double-tap zoom, pull-to-refresh, grey tap flash,
+     or long-press text selection while players crowd around a tablet. */
+  touch-action: manipulation;
+  overscroll-behavior: none;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
   font-family: var(--font-sans);
   font-feature-settings: 'ss01' on;
 }
 body {
   background: var(--color-canvas-bg);
   color: oklch(0.96 0 0);
+}
+
+input {
+  -webkit-user-select: text;
+  user-select: text;
 }
 
 /* Subtle wobble so chunky display headings feel kinetic */

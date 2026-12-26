@@ -4,11 +4,8 @@
   import { initialState } from '$lib/game/state';
   import { playMusic, setMusicVolume } from '$lib/audio/music';
   import { setSfxVolume } from '$lib/audio/sfx';
+  import { cameraLabel } from '$lib/vision/webcam';
   import { saveVolume } from '$lib/audio/volumeStorage';
-
-  function cameraLabel(d: MediaDeviceInfo, i: number): string {
-    return d.label || `Camera ${i + 1}`;
-  }
 
   const volumePct = $derived(Math.round(volume.value * 100));
 
@@ -48,7 +45,10 @@
   >
     Paused
   </h2>
-  <p class="font-sans text-lg font-medium opacity-75 md:text-xl">Press ESC to continue</p>
+  <p class="font-sans text-lg font-medium opacity-75 md:text-xl">
+    <span class="pointer-coarse:hidden">Press ESC to continue</span>
+    <span class="hidden pointer-coarse:inline">Tap Continue to keep playing</span>
+  </p>
 
   <div class="flex w-full max-w-sm flex-col gap-6">
     {#if camera.list.length > 1}
@@ -59,7 +59,7 @@
         <select
           id="pause-camera"
           bind:value={camera.selectedId}
-          class="rounded-xl border-2 border-white/40 bg-transparent px-4 py-2 font-sans text-base text-white"
+          class="min-h-12 rounded-xl border-2 border-white/40 bg-transparent px-4 py-2 font-sans text-base text-white"
         >
           {#each camera.list as device, i (device.deviceId)}
             <option value={device.deviceId} class="text-black">{cameraLabel(device, i)}</option>
@@ -83,7 +83,7 @@
         max="100"
         value={volumePct}
         oninput={onVolumeInput}
-        class="w-full accent-[var(--color-accent)]"
+        class="h-11 w-full accent-[var(--color-accent)]"
       />
     </div>
   </div>
