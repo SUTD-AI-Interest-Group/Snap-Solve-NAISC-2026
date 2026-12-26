@@ -98,9 +98,9 @@ After the match, up to three moments become 10-second GIFs in the browser. The p
 
 ### Clip storage (Cloudflare R2)
 
-1. In the Cloudflare dashboard, create an R2 bucket. Keep it private.
+1. In the Cloudflare dashboard, create an R2 bucket. Keep it private. The live site uses `snap-solve-bucket`.
 2. Create an R2 API token with **Object Read & Write** access to that bucket only.
-3. In Netlify, add `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` and `R2_BUCKET` as environment variables, then redeploy. For local use, copy `.env.example` to `.env`.
+3. In Netlify, add `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` and `R2_BUCKET` as environment variables, then redeploy: running deploys keep the old values. For local use, copy `.env.example` to `.env`.
 4. In the bucket's **Settings → CORS Policy**, allow the game to upload:
 
 ```json
