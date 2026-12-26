@@ -33,7 +33,7 @@ webcam → MediaPipe → frameLoop → gesture layer → game tick → canvas re
                                                     Svelte UI overlay
 ```
 
-**`src/lib/vision/`** — I/O layer. `webcam.ts` opens the camera, `mediapipe.ts` runs the Hand Landmarker WASM model on each half of the picture separately (`sides.ts`), which doubles its range, `oneEuro.ts` smooths landmark jitter. `frameLoop.ts` is the rAF loop: it detects hands, **mirrors x at source** (`x = 1 - lm.x`) so all downstream code operates in screen-space (left of screen = low x), follows and smooths each hand (`HandTracker`), runs once per new camera frame (not per display refresh), assigns hands to players, and calls `onFrame`.
+**`src/lib/vision/`** — I/O layer. `webcam.ts` opens the camera, `mediapipe.ts` runs the Hand Landmarker WASM model on each half of the picture separately (`sides.ts`) once both trackers are in, which doubles its range, `oneEuro.ts` smooths landmark jitter. `frameLoop.ts` is the rAF loop: it detects hands, **mirrors x at source** (`x = 1 - lm.x`) so all downstream code operates in screen-space (left of screen = low x), follows and smooths each hand (`HandTracker`), runs once per new camera frame (not per display refresh), assigns hands to players, and calls `onFrame`.
 
 **`src/lib/gesture/`** — Pure hand-geometry functions. `assign.ts` splits detected hands into p1 (wristX < 0.5) and p2 (wristX ≥ 0.5). `pinch.ts` tracks a pinch state machine (idle → pinching → holding). `handTracker.ts` gives each hand a stable id, smooths it, owns its pinch state, and keeps it through 200 ms dropouts. `solveHand.ts` picks the one hand a player solves with. `cursor.ts` derives the cursor point from the hand.
 
@@ -70,9 +70,9 @@ webcam → MediaPipe → frameLoop → gesture layer → game tick → canvas re
 - The canvas is shaped by `fitStage()` (`src/lib/render/stage.ts`) to stay close to the video's aspect ratio, so normalized video coordinates map straight onto it. Don't size the canvas to the viewport directly.
 - Touch covers menus, pause and setup only; snipping and solving are hand-tracked. Hand-tracked phases (`isHandsPhase`) freeze while a tablet is upright.
 - Leaderboard uses **IndexedDB** (`src/lib/db/leaderboard.ts`), not localStorage.
-- The tracker loads in parallel with the camera prompt; the frame loop runs before it is ready, and `detectHands` returns `[]` until then. Don't put anything slow ahead of `initHandLandmarker` in `App.svelte`'s `init()`.
+- The tracker loads in parallel with the camera prompt; the frame loop runs before it is ready, and `detectHands` returns `[]` until then. Don't put anything slow ahead of `initHandLandmarker` in `App.svelte`'s `init()`. A second tracker (`extendHandRange`) loads right after; until then the first covers the whole picture at a shorter range.
 - Tracker URLs come only from `src/lib/vision/trackerAssets.ts`, shared by the page and `src/service-worker.ts`.
-- The face model loads only after the hand tracker, and highlights must never slow or break the game: face checks are throttled by their own cost.
+- The face model loads only after both hand trackers, and highlights must never slow or break the game: face checks are throttled by their own cost.
 - Highlight timestamps use `HighlightSession.clockMs`, not `performance.now()`, so pauses don't appear in clips.
 - Clips expire 24 hours after the game, worked out from the time in the reel id. Leftover footage on the device goes after 10 minutes. Both run on real time, not the match clock.
 - R2 credentials are read only in `src/lib/server/`. Never expose them through a `PUBLIC_` variable.

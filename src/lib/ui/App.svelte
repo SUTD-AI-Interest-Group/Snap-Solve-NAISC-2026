@@ -2,7 +2,7 @@
   import { onMount, tick } from 'svelte';
   import { openWebcam, listCameras, type WebcamHandle } from '$lib/vision/webcam';
   import { saveCameraId } from '$lib/vision/cameraStorage';
-  import { describeTrackerError, initHandLandmarker } from '$lib/vision/mediapipe';
+  import { describeTrackerError, extendHandRange, initHandLandmarker } from '$lib/vision/mediapipe';
   import { initFaceLandmarker } from '$lib/vision/faces';
   import { startFrameLoop } from '$lib/vision/frameLoop';
   import { game, paused, portrait, camera, volume, tracker } from '$lib/store.svelte';
@@ -112,16 +112,22 @@
     const trackerLoad = initHandLandmarker();
     trackerLoad
       .then(
-        () => (tracker.ready = true),
+        async () => {
+          tracker.ready = true;
+          // Loading more freezes the page again, so let players see it's ready.
+          await new Promise((resolve) => setTimeout(resolve, 100));
+        },
         () => {} // reported in step 3
       )
       .then(() => {
-        // The face model, music and the offline copy are several MB; keep them
-        // out of the tracker's way.
-        initFaceLandmarker().catch((e) => console.warn('no reaction highlights:', e));
+        // Music and the offline copy are several MB; keep them out of the
+        // tracker's way.
         enableMusic();
         cacheForOffline();
-      });
+        return tracker.ready ? extendHandRange() : undefined;
+      })
+      .then(() => initFaceLandmarker())
+      .catch((e) => console.warn('no reaction highlights:', e));
     setSfxVolume(volume.value);
     setMusicVolume(volume.value);
     playMusic('lobby');

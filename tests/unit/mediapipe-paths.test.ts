@@ -53,7 +53,7 @@ describe('mediapipe loading', () => {
     create.mockRejectedValueOnce(new Error('offline'));
     await expect(init()).rejects.toThrow('offline');
     await Promise.all([init(), init()]);
-    expect(create).toHaveBeenCalledTimes(3); // the failure, then one per side
+    expect(create).toHaveBeenCalledTimes(2);
   });
 
   it('falls back to the CPU when the GPU fails its first detection', async () => {
@@ -73,24 +73,54 @@ describe('mediapipe loading', () => {
       create.mockResolvedValueOnce(broken as unknown as Awaited<ReturnType<typeof create>>);
       await init();
       expect(broken.close).toHaveBeenCalled();
-      expect(create.mock.calls.map(([, o]) => o.baseOptions?.delegate)).toEqual([
-        'GPU',
-        'CPU',
-        'CPU'
-      ]);
+      expect(create.mock.calls.map(([, o]) => o.baseOptions?.delegate)).toEqual(['GPU', 'CPU']);
     } finally {
       vi.unstubAllGlobals();
     }
   });
 
-  it('shares one tracker between both players when a second will not load', async () => {
-    const init = await freshInit();
-    const { HandLandmarker: fresh } = await import('@mediapipe/tasks-vision');
-    const only = { detectForVideo: vi.fn(), setOptions: vi.fn() };
-    vi.mocked(fresh.createFromOptions)
-      .mockResolvedValueOnce(only as never)
-      .mockRejectedValueOnce(new Error('out of memory'));
-    await init();
-    expect(only.setOptions).toHaveBeenCalledWith({ numHands: 4 });
+  it('watches the whole picture until the second tracker is in, then one side each', async () => {
+    const canvas = { width: 0, height: 0, getContext: () => ({ fillRect() {}, drawImage() {} }) };
+    vi.stubGlobal('document', { createElement: () => ({ ...canvas }) });
+    try {
+      vi.resetModules();
+      const m = await import('../../src/lib/vision/mediapipe');
+      const { HandLandmarker: fresh } = await import('@mediapipe/tasks-vision');
+      const fake = () => ({
+        detectForVideo: vi.fn((_image: unknown, _tMs: number) => ({
+          landmarks: [],
+          handedness: [],
+          worldLandmarks: []
+        }))
+      });
+      const [a, b] = [fake(), fake()];
+      vi.mocked(fresh.createFromOptions)
+        .mockResolvedValueOnce(a as never)
+        .mockRejectedValueOnce(new Error('out of memory'));
+      const video = { videoWidth: 1280, videoHeight: 720 } as HTMLVideoElement;
+
+      await m.initHandLandmarker();
+      m.detectHands(video, 1);
+      expect(a.detectForVideo.mock.lastCall?.[0]).toBe(video);
+
+      // Failing to load a second one leaves the first in charge.
+      await m.extendHandRange();
+      m.detectHands(video, 2);
+      expect(a.detectForVideo.mock.lastCall?.[0]).toBe(video);
+
+      vi.resetModules();
+      const again = await import('../../src/lib/vision/mediapipe');
+      const { HandLandmarker: fresh2 } = await import('@mediapipe/tasks-vision');
+      vi.mocked(fresh2.createFromOptions)
+        .mockResolvedValueOnce(a as never)
+        .mockResolvedValueOnce(b as never);
+      await again.initHandLandmarker();
+      await again.extendHandRange();
+      again.detectHands(video, 3);
+      expect(a.detectForVideo.mock.lastCall?.[0]).toMatchObject({ width: 691, height: 720 });
+      expect(b.detectForVideo.mock.lastCall?.[0]).toMatchObject({ width: 691, height: 720 });
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
