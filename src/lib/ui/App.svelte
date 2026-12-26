@@ -36,10 +36,7 @@
 
   let cam: WebcamHandle | null = null;
   let stopLoop: (() => void) | null = null;
-  // deviceId of the currently-open camera; lets us tell a real switch apart
-  // from the selector simply reflecting the active camera.
-  let currentDeviceId: string | null = null;
-  let switching = false;
+  let switching = $state(false);
   let permError = $state<string | null>(null);
   let trackingError = $state<string | null>(null);
   let initializing = $state(true);
@@ -84,6 +81,7 @@
     stopLoop = null;
     cam?.stop();
     cam = null;
+    camera.stream = null;
 
     // 1. Audio (best-effort, never fatal).
     try {
@@ -125,10 +123,11 @@
       cam = null;
       return;
     }
+    camera.stream = cam.stream;
     // Record the camera we actually opened, then enumerate the rest. Labels
     // only populate after permission is granted, so this must come after open.
-    currentDeviceId = activeDeviceId(cam) ?? camera.selectedId;
-    saveCameraId(currentDeviceId);
+    camera.activeId = activeDeviceId(cam) ?? camera.selectedId;
+    saveCameraId(camera.activeId);
     camera.list = await listCameras();
     if (myToken !== initToken) {
       cam?.stop();
@@ -136,7 +135,7 @@
       return;
     }
     // Reflect the live camera in the selector without retriggering a switch.
-    if (camera.selectedId !== currentDeviceId) camera.selectedId = currentDeviceId;
+    if (camera.selectedId !== camera.activeId) camera.selectedId = camera.activeId;
 
     // 3. MediaPipe — wasm + model load. Separate error category.
     try {
@@ -147,6 +146,7 @@
       trackingError = `Hand tracking failed to load: ${msg}. Check your internet connection and click Retry.`;
       cam?.stop();
       cam = null;
+      camera.stream = null;
       initializing = false;
       return;
     }
@@ -184,28 +184,36 @@
   }
 
   // Re-open the webcam on a different device, reusing the already-loaded
-  // MediaPipe model. Driven by the camera selector on the Nicknames screen.
+  // MediaPipe model. Driven by the camera selectors on the Nicknames screen
+  // and in the pause menu.
   async function switchCamera(deviceId: string) {
     if (switching || initializing || !stopLoop) return;
     switching = true;
-    const prevId = currentDeviceId;
+    const prevId = camera.activeId;
     stopLoop();
     stopLoop = null;
     cam?.stop();
     cam = null;
+    camera.stream = null;
+    camera.error = null;
     try {
       cam = await openWebcam(deviceId);
-      currentDeviceId = activeDeviceId(cam) ?? deviceId;
-      saveCameraId(currentDeviceId);
+      camera.activeId = activeDeviceId(cam) ?? deviceId;
+      camera.stream = cam.stream;
+      saveCameraId(camera.activeId);
+      // Leave selectedId alone if the user has already picked another camera.
+      if (camera.selectedId === deviceId) camera.selectedId = camera.activeId;
       camera.list = await listCameras();
       startLoop();
     } catch (e) {
       // Switch failed (camera busy / removed). Restore the previous camera.
       try {
         cam = await openWebcam(prevId ?? undefined);
-        currentDeviceId = activeDeviceId(cam) ?? prevId;
-        saveCameraId(currentDeviceId);
-        camera.selectedId = currentDeviceId;
+        camera.activeId = activeDeviceId(cam) ?? prevId;
+        camera.stream = cam.stream;
+        saveCameraId(camera.activeId);
+        if (camera.selectedId === deviceId) camera.selectedId = camera.activeId;
+        camera.error = "That camera couldn't be opened, so the previous one is still in use.";
         startLoop();
       } catch {
         permError = describeCameraError(e);
@@ -217,8 +225,11 @@
 
   // React to the user picking a different camera in the selector.
   $effect(() => {
+    // Checked first so this re-runs when a switch finishes, which picks up any
+    // selection made (or cancelled) while it was in progress.
+    if (switching || initializing) return;
     const id = camera.selectedId;
-    if (id && id !== currentDeviceId && stopLoop && !switching && !initializing) {
+    if (id && id !== camera.activeId && stopLoop) {
       switchCamera(id);
     }
   });

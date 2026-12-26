@@ -42,3 +42,8 @@ export async function listCameras(): Promise<MediaDeviceInfo[]> {
     return [];
   }
 }
+
+/** Fall back to a readable name when the browser hasn't supplied a label. */
+export function cameraLabel(d: MediaDeviceInfo, i: number): string {
+  return d.label || `Camera ${i + 1}`;
+}
