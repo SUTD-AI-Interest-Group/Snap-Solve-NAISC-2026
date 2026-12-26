@@ -8,6 +8,8 @@ export const muted = $state<{ value: boolean }>({ value: false });
 // Master audio volume (0–1), seeded from localStorage and applied on init.
 export const volume = $state<{ value: number }>({ value: loadVolume() });
 export const paused = $state<{ value: boolean }>({ value: false });
+// True once the hand tracker has loaded and can detect hands.
+export const tracker = $state<{ ready: boolean }>({ ready: false });
 export const leaderboard = $state<{ scores: Score[] }>({ scores: [] });
 
 // Available cameras + the user's current pick. `selectedId` seeds from the

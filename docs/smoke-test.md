@@ -36,7 +36,7 @@ Run before each commit-to-main and before the conference. Browser: Chrome (lates
 
 1. [ ] Visit production URL while online; let splash render.
 2. [ ] DevTools → Application → Service Workers → confirm `service-worker.js` is `activated and running`.
-3. [ ] DevTools → Application → Cache Storage → confirm `snap-solve-<version>` is populated (includes `/mediapipe/wasm/`, `/mediapipe/hand_landmarker.task`, `/audio/*`, app shell).
+3. [ ] DevTools → Application → Cache Storage → confirm `snap-solve-<version>` holds the app shell (including `/`) and, about a minute after hand tracking starts, `snap-solve-large-v1` holds five files: three under `/mediapipe/` and the two music loops.
 4. [ ] DevTools → Network → check "Offline".
 5. [ ] Hard refresh (Ctrl/Cmd+Shift+R). Splash must render, tracking-check must work, one full game round must complete.
 6. [ ] Confirm the "Offline" pill is visible in top-left (network indicator; doesn't itself verify SW cache use).

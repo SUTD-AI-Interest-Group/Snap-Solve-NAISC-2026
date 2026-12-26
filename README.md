@@ -42,7 +42,9 @@ npm run format   # prettier --write
 
 ## Offline support
 
-After the first online visit, a service worker caches everything the game needs — app shell, MediaPipe WASM, hand-tracking model, audio — so subsequent loads work fully offline. Verify with the "Offline boot" checklist in `docs/smoke-test.md` before the conference.
+The game is an installable PWA. On iPad, open it in Safari and use Share → Add to Home Screen; on an Android tablet, use Chrome's menu → Install app.
+
+A service worker caches everything the game needs, so later launches work fully offline. The app shell is cached first. The large files (MediaPipe WASM, hand-tracking model, music) are cached once hand tracking has started, so leave the first visit open for about a minute. They live in a separate cache that survives deploys. When you update `@mediapipe/tasks-vision`, also update `MEDIAPIPE_VERSION` in `src/lib/vision/trackerAssets.ts` (a unit test checks this). When you replace a music track under the same file name, bump `LARGE_CACHE` in `src/service-worker.ts`. Verify with the "Offline boot" checklist in `docs/smoke-test.md` before the conference.
 
 The "Offline" pill in the top-left of the screen is a network-status indicator (driven by `navigator.onLine`); it confirms the browser thinks it has no connectivity but doesn't itself verify that the SW is serving requests. Use DevTools → Application → Service Workers (and Cache Storage) for that.
 

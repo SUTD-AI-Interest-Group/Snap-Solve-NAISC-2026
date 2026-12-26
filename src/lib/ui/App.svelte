@@ -4,7 +4,7 @@
   import { saveCameraId } from '$lib/vision/cameraStorage';
   import { initHandLandmarker } from '$lib/vision/mediapipe';
   import { startFrameLoop } from '$lib/vision/frameLoop';
-  import { game, paused, camera, volume } from '$lib/store.svelte';
+  import { game, paused, camera, volume, tracker } from '$lib/store.svelte';
   import { tick as gameTick, getBoardArea } from '$lib/game/tick';
   import { normalizedPinchDistance, advancePinchState, type PinchState } from '$lib/gesture/pinch';
   import { getCursorPoint } from '$lib/gesture/cursor';
@@ -18,8 +18,9 @@
   import { drawCursor, drawPointer } from '$lib/render/drawCursor';
   import type { Frame, Hand, PlayerHands, PlayerId } from '$lib/vision/types';
   import type { HandGesture, GestureSnapshot } from '$lib/game/state';
-  import { preloadSfx, playSfx, setSfxVolume } from '$lib/audio/sfx';
-  import { playMusic, setMusicVolume } from '$lib/audio/music';
+  import { preloadSfx, playSfx, resumeSfx, setSfxVolume } from '$lib/audio/sfx';
+  import { enableMusic, playMusic, resumeMusic, setMusicVolume } from '$lib/audio/music';
+  import { cacheForOffline } from '$lib/pwa';
   import { fade } from 'svelte/transition';
 
   import Splash from './Splash.svelte';
@@ -73,6 +74,13 @@
     }
   }
 
+  function teardown() {
+    stopLoop?.();
+    stopLoop = null;
+    cam?.stop();
+    cam = null;
+  }
+
   async function init() {
     const myToken = ++initToken;
     permError = null;
@@ -80,21 +88,26 @@
     initializing = true;
 
     // Tear down any partial state from a previous attempt.
-    stopLoop?.();
-    stopLoop = null;
-    cam?.stop();
-    cam = null;
+    teardown();
 
-    // 1. Audio (best-effort, never fatal).
-    try {
-      await preloadSfx();
-      setSfxVolume(volume.value);
-      setMusicVolume(volume.value);
-      playMusic('lobby');
-    } catch (e) {
-      console.warn('audio init failed (continuing):', e);
-    }
-    if (myToken !== initToken) return;
+    // 1. Start everything that doesn't need the player. The tracker download is
+    // by far the slowest step, so it must not wait for the camera prompt.
+    const trackerLoad = initHandLandmarker(4);
+    trackerLoad
+      .then(
+        () => (tracker.ready = true),
+        () => {} // reported in step 3
+      )
+      .then(() => {
+        // Music and the offline copy are several MB; keep them out of the
+        // tracker's way.
+        enableMusic();
+        cacheForOffline();
+      });
+    setSfxVolume(volume.value);
+    setMusicVolume(volume.value);
+    playMusic('lobby');
+    preloadSfx().catch((e) => console.warn('audio init failed (continuing):', e));
 
     // 2. Camera — this is the only step that legitimately maps to "camera access needed".
     try {
@@ -129,35 +142,31 @@
     // only populate after permission is granted, so this must come after open.
     currentDeviceId = activeDeviceId(cam) ?? camera.selectedId;
     saveCameraId(currentDeviceId);
-    camera.list = await listCameras();
+    const cameras = await listCameras();
     if (myToken !== initToken) {
       cam?.stop();
       cam = null;
       return;
     }
+    camera.list = cameras;
     // Reflect the live camera in the selector without retriggering a switch.
     if (camera.selectedId !== currentDeviceId) camera.selectedId = currentDeviceId;
 
+    // Show the camera right away; hands join in once the tracker is ready.
+    startLoop();
+
     // 3. MediaPipe — wasm + model load. Separate error category.
     try {
-      await initHandLandmarker(4);
+      await trackerLoad;
     } catch (e) {
       if (myToken !== initToken) return;
       const msg = (e as { message?: string } | null)?.message ?? String(e);
       trackingError = `Hand tracking failed to load: ${msg}. Check your internet connection and click Retry.`;
-      cam?.stop();
-      cam = null;
+      teardown();
       initializing = false;
       return;
     }
-    if (myToken !== initToken) {
-      cam?.stop();
-      cam = null;
-      return;
-    }
-
-    // 4. Start the frame loop.
-    startLoop();
+    if (myToken !== initToken) return;
     initializing = false;
   }
 
@@ -169,6 +178,8 @@
     if (!cam) return;
     stopLoop = startFrameLoop({
       video: cam.video,
+      // The lobby screens don't use hands, so leave the GPU idle there.
+      shouldDetect: () => game.state.phase !== 'splash' && game.state.phase !== 'nicknames',
       onFrame: (frame, dt) => {
         const gestures = framesToGestures(frame, dt);
         lastFrame = frame;
@@ -512,14 +523,25 @@
     }
   }
 
+  // Browsers (iPadOS above all) block sound until the player interacts, and may
+  // suspend it again after the app has been in the background.
+  function unlockAudio() {
+    resumeSfx();
+    resumeMusic();
+  }
+
   onMount(() => {
     window.addEventListener('keydown', onKeydown);
+    window.addEventListener('keydown', unlockAudio);
+    window.addEventListener('pointerup', unlockAudio);
     init();
     return () => {
       initToken++; // cancel any in-flight init
       stopLoop?.();
       cam?.stop();
       window.removeEventListener('keydown', onKeydown);
+      window.removeEventListener('keydown', unlockAudio);
+      window.removeEventListener('pointerup', unlockAudio);
     };
   });
 </script>

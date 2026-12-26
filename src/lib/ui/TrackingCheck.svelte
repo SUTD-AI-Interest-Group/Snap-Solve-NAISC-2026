@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { game } from '$lib/store.svelte';
+  import { game, tracker } from '$lib/store.svelte';
 
   const READY_TARGET = 2000;
 
@@ -20,7 +20,7 @@
       {p1Name}
     </h3>
     <p class="mb-4 text-center font-sans text-lg font-medium opacity-85 md:text-xl">
-      Hold both hands in view
+      {tracker.ready ? 'Hold both hands in view' : 'Getting hand tracking ready…'}
     </p>
     <div class="h-4 w-full overflow-hidden rounded-full bg-white/10">
       <div
@@ -40,7 +40,7 @@
       {p2Name}
     </h3>
     <p class="mb-4 text-center font-sans text-lg font-medium opacity-85 md:text-xl">
-      Hold both hands in view
+      {tracker.ready ? 'Hold both hands in view' : 'Getting hand tracking ready…'}
     </p>
     <div class="h-4 w-full overflow-hidden rounded-full bg-white/10">
       <div

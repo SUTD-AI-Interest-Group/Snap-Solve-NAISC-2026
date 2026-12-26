@@ -33,7 +33,7 @@ webcam → MediaPipe → frameLoop → gesture layer → game tick → canvas re
                                                     Svelte UI overlay
 ```
 
-**`src/lib/vision/`** — I/O layer. `webcam.ts` opens the camera, `mediapipe.ts` runs the Hand Landmarker WASM model, `oneEuro.ts` smooths landmark jitter. `frameLoop.ts` is the rAF loop: it detects hands, **mirrors x at source** (`x = 1 - lm.x`) so all downstream code operates in screen-space (left of screen = low x), applies One Euro filtering, assigns hands to players, and calls `onFrame`.
+**`src/lib/vision/`** — I/O layer. `webcam.ts` opens the camera, `mediapipe.ts` runs the Hand Landmarker WASM model, `oneEuro.ts` smooths landmark jitter. `frameLoop.ts` is the rAF loop: it detects hands, **mirrors x at source** (`x = 1 - lm.x`) so all downstream code operates in screen-space (left of screen = low x), applies One Euro filtering, runs once per new camera frame (not per display refresh), assigns hands to players, and calls `onFrame`.
 
 **`src/lib/gesture/`** — Pure hand-geometry functions. `assign.ts` splits detected hands into p1 (wristX < 0.5) and p2 (wristX ≥ 0.5). `pinch.ts` tracks a pinch state machine (idle → pinching → holding). `cursor.ts` derives the cursor point from the hand.
 
@@ -61,4 +61,6 @@ webcam → MediaPipe → frameLoop → gesture layer → game tick → canvas re
 - **`tick()` is pure**. Never call side-effecting code (audio, canvas, IndexedDB) inside it.
 - In solve phase, `App.svelte` collapses each player to a single hand (`pickSolveHand`) before passing gestures to `tick()` — gesture logic always uses the `left` slot.
 - Leaderboard uses **IndexedDB** (`src/lib/db/leaderboard.ts`), not localStorage.
+- The tracker loads in parallel with the camera prompt; the frame loop runs before it is ready, and `detectHands` returns `[]` until then. Don't put anything slow ahead of `initHandLandmarker` in `App.svelte`'s `init()`.
+- Tracker URLs come only from `src/lib/vision/trackerAssets.ts`, shared by the page and `src/service-worker.ts`.
 - Audio (`src/lib/audio/`) degrades gracefully — missing files are silently skipped.
