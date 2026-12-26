@@ -132,7 +132,7 @@ export class HighlightSession {
     const ctx = this.canvas.getContext('2d');
     if (!ctx) return;
     drawClipFrame(ctx, video, state);
-    // Compressed frames are ~25 KB each; raw ones would need ~600 MB for the window.
+    // Compressed frames are ~40 KB each; raw ones would need over 1 GB for the window.
     const image = new Promise<Blob | null>((resolve) =>
       this.canvas.toBlob(resolve, 'image/jpeg', HIGHLIGHTS_CONFIG.jpegQuality)
     );
