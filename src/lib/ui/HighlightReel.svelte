@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { pipeline } from '$lib/highlights/pipeline.svelte';
+  import { endRecap, pipeline, type RecapMoment } from '$lib/highlights/pipeline.svelte';
 
   let {
     winnerLabel,
@@ -19,9 +19,9 @@
 
   /** Which clip is on screen; -1 is the "Game over" card. */
   let at = $state(-1);
-  const clip = $derived(pipeline.highlights[at]);
-  const moreComing = $derived(pipeline.stage === 'recording' || pipeline.stage === 'clipping');
-  const total = $derived(pipeline.highlights.length + (moreComing ? 1 : 0));
+  const clip = $derived(pipeline.recap[at]);
+  const moreComing = $derived(!pipeline.recapComplete && pipeline.stage !== 'none');
+  const total = $derived(pipeline.recap.length + (moreComing ? 1 : 0));
   /** True once the clip on screen has loaded and started. */
   let playing = $state(false);
   /** True once what's on screen has had its time. */
@@ -46,6 +46,7 @@
     return () => {
       gone = true;
       clearTimeout(timer);
+      endRecap();
     };
   });
 
@@ -57,7 +58,7 @@
 
   $effect(() => {
     if (!timeUp) return;
-    if (pipeline.highlights[at + 1]) return void next();
+    if (pipeline.recap[at + 1]) return void next();
     if (!moreComing) return void finish();
     const timer = setTimeout(finish, MAX_WAIT_MS);
     return () => clearTimeout(timer);
@@ -85,9 +86,37 @@
     at++;
   }
 
-  function started(e: Event) {
-    const img = e.currentTarget as HTMLImageElement;
-    picture = { w: img.naturalWidth, h: img.naturalHeight };
+  /** Show a moment's frames at the pace they were filmed, skipping any that are late. */
+  function play(canvas: HTMLCanvasElement, { frames }: RecapMoment) {
+    let stopped = false;
+    const run = async () => {
+      let startedAt = 0;
+      for (const [i, { tMs, image }] of frames.entries()) {
+        const dueMs = tMs - frames[0].tMs;
+        const nextMs = (frames[i + 1]?.tMs ?? Infinity) - frames[0].tMs;
+        if (i > 0 && performance.now() - startedAt > nextMs) continue;
+        const bitmap = await createImageBitmap(image);
+        if (i > 0) await new Promise((r) => setTimeout(r, startedAt + dueMs - performance.now()));
+        if (stopped) return bitmap.close();
+        // Switching cameras mid-game can change the frame size.
+        if (canvas.width !== bitmap.width) canvas.width = bitmap.width;
+        if (canvas.height !== bitmap.height) canvas.height = bitmap.height;
+        canvas.getContext('2d')?.drawImage(bitmap, 0, 0);
+        picture = { w: bitmap.width, h: bitmap.height };
+        bitmap.close();
+        if (i > 0) continue;
+        startedAt = performance.now();
+        started();
+      }
+    };
+    run().catch((e) => {
+      console.warn('a moment could not be replayed:', e);
+      if (!stopped) timeUp = true;
+    });
+    return { destroy: () => (stopped = true) };
+  }
+
+  function started() {
     playing = true;
     if (!leaving) slide('0%', '100%');
   }
@@ -121,22 +150,18 @@
         {winnerLabel}
       </p>
       <p class="mt-6 min-h-8 text-xl font-medium md:text-2xl" aria-live="polite">
-        {#if timeUp && moreComing}
-          {pipeline.stage === 'recording' ? 'Filming your reaction…' : 'Getting your clip ready…'}
-        {/if}
+        {#if timeUp && moreComing}Filming your reaction…{/if}
       </p>
     </div>
   {:else}
     {#if clip}
-      {#key clip.url}
-        <img
-          src={clip.url}
-          alt={clip.caption}
+      {#key at}
+        <canvas
+          use:play={clip}
+          aria-hidden="true"
           class="absolute top-1/2 left-1/2 max-w-none -translate-x-1/2 -translate-y-1/2"
           style="width: {size.w}px; height: {size.h}px;"
-          onload={started}
-          onerror={() => (timeUp = true)}
-        />
+        ></canvas>
       {/key}
     {/if}
 

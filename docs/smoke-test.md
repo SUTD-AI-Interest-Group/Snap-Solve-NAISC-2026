@@ -79,7 +79,7 @@ Needs the R2 variables and CORS policy from the README. Steps 1–4 also work wi
 
 1. [ ] Play a full match. During it, one player smiles broadly, one opens their mouth wide, and the winner celebrates. Hold each for about a second.
 2. [ ] The game stays smooth throughout, on the slowest target tablet too.
-3. [ ] When the match ends, "Game over" slides over the whole screen, then up to 3 clips play full screen in turn, the winning move last. The final screen with the QR code follows. "Skip" goes straight to it.
+3. [ ] When the match ends, "Game over" slides over the whole screen, then up to 3 clips play full screen in turn, the winning move last. The first clip starts about 2 seconds after "Game over" if a moment was caught earlier in the match, even while other clips are still being made. The final screen with the QR code follows. "Skip" goes straight to it.
 4. [ ] Each clip is about 10 seconds, shows the reaction or the winning move, and the faces aren't dimmed.
 5. [ ] Scan the QR code with a phone: the clips play and "Save" stores the GIF. The phone isn't asked for its camera.
 6. [ ] Talk normally for a match: talking alone makes no "can't believe it" clip.
