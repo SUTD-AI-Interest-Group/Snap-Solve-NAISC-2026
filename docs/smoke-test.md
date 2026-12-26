@@ -79,3 +79,4 @@ Needs the R2 variables and CORS policy from the README. Steps 1–4 also work wi
 6. [ ] Talk normally for a match: talking alone makes no "can't believe it" clip.
 7. [ ] Pause for 20 seconds just before a reaction: the clip has no gap or freeze.
 8. [ ] Turn off Wi-Fi before the match ends: the card offers "Save" buttons, and they work.
+9. [ ] Leave a result screen open for 10 minutes: the clip previews go away and the QR code still works.

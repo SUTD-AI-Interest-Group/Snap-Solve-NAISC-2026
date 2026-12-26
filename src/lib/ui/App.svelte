@@ -8,7 +8,8 @@
   import { game, paused, portrait, camera, volume, tracker } from '$lib/store.svelte';
   import { tick as gameTick, getBoardArea } from '$lib/game/tick';
   import { HighlightSession } from '$lib/highlights/session';
-  import { runPipeline } from '$lib/highlights/pipeline.svelte';
+  import { LEFTOVER_LIFETIME_MS, REEL_LIFETIME_MS } from '$lib/config';
+  import { dropClips, dropLeftovers, runPipeline } from '$lib/highlights/pipeline.svelte';
   import { normalizedPinchDistance, advancePinchState, type PinchState } from '$lib/gesture/pinch';
   import { getCursorPoint } from '$lib/gesture/cursor';
   import { captureSnip } from '$lib/game/snip';
@@ -210,6 +211,21 @@
       }
     });
   }
+
+  // Real time rather than the match clock, which stops while the game is paused.
+  const onResult = $derived(game.state.phase === 'result');
+  $effect(() => {
+    if (!onResult) return;
+    const leftovers = setTimeout(() => {
+      highlights = null;
+      dropLeftovers();
+    }, LEFTOVER_LIFETIME_MS);
+    const everything = setTimeout(dropClips, REEL_LIFETIME_MS);
+    return () => {
+      clearTimeout(leftovers);
+      clearTimeout(everything);
+    };
+  });
 
   /** Film the match, then hand it over once the final reaction is in. */
   function updateHighlights(dt: number, events: HighlightEvent[], frame: Frame) {

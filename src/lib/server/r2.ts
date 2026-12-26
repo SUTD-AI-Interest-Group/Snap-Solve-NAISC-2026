@@ -54,6 +54,7 @@ export function createR2(client: AwsClient, bucketUrl: string) {
       return res.ok ? res.json() : null;
     },
 
+    /** Up to 1,000 keys, oldest reels first. */
     async listKeys(): Promise<string[]> {
       const res = await request(`${bucketUrl}?list-type=2&prefix=reels/`);
       if (!res.ok) return [];
@@ -72,15 +73,19 @@ export function createR2(client: AwsClient, bucketUrl: string) {
       });
     },
 
-    /** A temporary link to a private object, optionally saved under `downloadAs`. */
-    viewUrl(key: string, downloadAs?: string): Promise<string> {
+    /**
+     * A temporary link to a private object that never outlives `expiresAtMs`,
+     * optionally saved under `downloadAs`.
+     */
+    viewUrl(key: string, expiresAtMs: number, downloadAs?: string): Promise<string> {
       const url = new URL(`${bucketUrl}/${key}`);
       if (downloadAs)
         url.searchParams.set(
           'response-content-disposition',
           `attachment; filename="${downloadAs}"`
         );
-      return presign(url, VIEW_LINK_SECONDS);
+      const secondsLeft = Math.ceil((expiresAtMs - Date.now()) / 1000);
+      return presign(url, Math.max(1, Math.min(VIEW_LINK_SECONDS, secondsLeft)));
     }
   };
 }

@@ -71,5 +71,6 @@ webcam → MediaPipe → frameLoop → gesture layer → game tick → canvas re
 - Tracker URLs come only from `src/lib/vision/trackerAssets.ts`, shared by the page and `src/service-worker.ts`.
 - The face model loads only after the hand tracker, and highlights must never slow or break the game: face checks are throttled by their own cost.
 - Highlight timestamps use `HighlightSession.clockMs`, not `performance.now()`, so pauses don't appear in clips.
+- Clips expire 24 hours after the game, worked out from the time in the reel id. Leftover footage on the device goes after 10 minutes. Both run on real time, not the match clock.
 - R2 credentials are read only in `src/lib/server/`. Never expose them through a `PUBLIC_` variable.
 - Audio (`src/lib/audio/`) degrades gracefully — missing files are silently skipped.

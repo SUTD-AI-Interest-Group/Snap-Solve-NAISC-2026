@@ -1,9 +1,8 @@
 import { error, json } from '@sveltejs/kit';
 import { env } from '$env/dynamic/private';
-import { MAX_STORED_REELS } from '$lib/config';
 import {
+  expiredKeys,
   gifKey,
-  keysToPrune,
   metaKey,
   newReelId,
   parseCreateReel,
@@ -24,17 +23,29 @@ export const POST: RequestHandler = async ({ request, url }) => {
   try {
     await r2.putJson(metaKey(id), meta);
     const uploadUrls = await Promise.all(meta.clips.map((_, i) => r2.uploadUrl(gifKey(id, i))));
-    try {
-      await r2.deleteKeys(keysToPrune(await r2.listKeys(), MAX_STORED_REELS));
-    } catch (e) {
-      console.error('pruning old reels failed (continuing):', e);
-    }
     // The booth laptop may serve the game from localhost, which phones can't open.
     const site = env.HIGHLIGHTS_SITE_URL?.replace(/\/+$/, '') || url.origin;
     const body: CreateReelResponse = { landingUrl: `${site}/highlights/${id}`, uploadUrls };
     return json(body);
   } catch (e) {
     console.error('creating a reel failed:', e);
+    error(502, 'Highlight storage is unavailable');
+  }
+};
+
+/**
+ * Delete expired clips. Called hourly by netlify/functions/delete-expired-clips.mjs.
+ * Needs no password: whoever calls it, only clips past their time are removed.
+ */
+export const DELETE: RequestHandler = async () => {
+  const r2 = r2FromEnv();
+  if (!r2) error(503, 'Highlight storage is not configured');
+  try {
+    const keys = expiredKeys(await r2.listKeys(), Date.now());
+    await r2.deleteKeys(keys);
+    return json({ deleted: keys.length });
+  } catch (e) {
+    console.error('deleting expired clips failed:', e);
     error(502, 'Highlight storage is unavailable');
   }
 };

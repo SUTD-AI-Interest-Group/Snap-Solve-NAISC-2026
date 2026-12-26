@@ -43,6 +43,24 @@ export function resetPipeline(): void {
   Object.assign(pipeline, initial());
 }
 
+/** Let go of every clip on this device and stop making more. */
+export function dropClips(): void {
+  resetPipeline();
+  pipeline.stage = 'none';
+}
+
+/**
+ * Let go of footage the players no longer need. Clips that couldn't be uploaded
+ * stay, because this device has the only copy.
+ */
+export function dropLeftovers(): void {
+  if (pipeline.stage === 'local') return;
+  const { stage, landingUrl } = pipeline;
+  dropClips();
+  // The QR code still works.
+  if (stage === 'ready') Object.assign(pipeline, { stage, landingUrl });
+}
+
 /** Turn a finished match into GIFs and upload them. Progress shows in `pipeline`. */
 export async function runPipeline(session: HighlightSession, meta: GameMeta): Promise<void> {
   resetPipeline();

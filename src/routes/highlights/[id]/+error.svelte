@@ -11,7 +11,7 @@
   </h1>
   <p class="max-w-sm text-lg">
     {page.status === 404
-      ? 'Clips are deleted once 10 newer games have been played.'
+      ? 'Clips are deleted 24 hours after the game.'
       : 'Please try again in a few minutes.'}
   </p>
 </main>

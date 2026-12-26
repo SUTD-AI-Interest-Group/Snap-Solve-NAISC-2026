@@ -25,7 +25,9 @@ export const HIGHLIGHTS_CONFIG = {
   faceIntervalMs: 200
 } as const;
 
-/** Newest games whose clips stay in cloud storage. */
-export const MAX_STORED_REELS = 10;
+/** How long after a game its clips can be downloaded. */
+export const REEL_LIFETIME_MS = 24 * 60 * 60 * 1000;
+/** How long after a game this device may still hold footage the players don't need. */
+export const LEFTOVER_LIFETIME_MS = 10 * 60 * 1000;
 /** Largest GIF the upload endpoint will accept. */
 export const MAX_GIF_BYTES = 15 * 1024 * 1024;

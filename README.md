@@ -114,7 +114,11 @@ After the match, up to three moments become 10-second GIFs in the browser. The p
 ]
 ```
 
-Add a deploy preview's address to `AllowedOrigins` to test uploads there. The newest 10 games are kept and older ones are deleted when a new game is saved. For clips to disappear after the event as well, add an object lifecycle rule to the bucket.
+Add a deploy preview's address to `AllowedOrigins` to test uploads there.
+
+Clips can be downloaded for 24 hours after the game. The links stop working then, and a scheduled Netlify function (`netlify/functions/delete-expired-clips.mjs`) deletes the files within the next hour. It only runs on the published site, so also add an object lifecycle rule to the bucket that deletes `reels/` after 1 day. Cloudflare can take another day to act on that rule, which is why it is only the fallback.
+
+On the device, frames are released once the clips are made. 10 minutes after the game, anything left is dropped, including previews of uploaded clips. Clips that couldn't be uploaded stay until the players leave the result screen, for at most 24 hours. The times are in `src/lib/config.ts`.
 
 ## Deploy
 

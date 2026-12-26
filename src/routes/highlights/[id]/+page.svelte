@@ -56,7 +56,7 @@
     {/each}
 
     <p class="text-center text-sm opacity-70">
-      Save your clips now. They're deleted once 10 newer games have been played.
+      Save your clips now. They're deleted 24 hours after your game.
     </p>
   </div>
 </main>

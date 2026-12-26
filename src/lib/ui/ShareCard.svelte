@@ -27,7 +27,7 @@
       case 'uploading':
         return 'Saving your clips…';
       case 'ready':
-        return 'Scan to get your clips. They last until 10 newer games are played.';
+        return 'Scan to get your clips. You can download them for 24 hours.';
       case 'local':
         return "Your clips couldn't be uploaded. Save them on this device instead.";
       case 'none':
