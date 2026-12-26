@@ -42,6 +42,12 @@ Run before each commit-to-main and before the conference. Browser: Chrome (lates
 6. [ ] Confirm the "Offline" pill is visible in top-left (network indicator; doesn't itself verify SW cache use).
 7. [ ] Toggle Network back online; pill disappears.
 
+## Phones
+
+1. [ ] Open the site on a phone: the "open it on a tablet or computer" splash appears, in both orientations, with no camera prompt.
+2. [ ] "Send the link" opens the share sheet.
+3. [ ] Open it on an iPad and an Android tablet: the game itself loads.
+
 ## Conference-day pre-flight
 
 - [ ] Pre-build with `npm run build && npm run preview`. Bookmark `http://localhost:4173`.

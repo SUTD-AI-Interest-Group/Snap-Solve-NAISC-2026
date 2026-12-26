@@ -45,6 +45,8 @@ webcam → MediaPipe → frameLoop → gesture layer → game tick → canvas re
 
 **`src/lib/store.svelte.ts`** — Four Svelte 5 `$state` boxes: `game` (the full `GameState`), `muted`, `paused`, `leaderboard`. Updated directly from `App.svelte` on each tick.
 
+**`src/routes/+page.svelte`** — Decides between the game and `PhoneSplash.svelte`. Phones (see `src/lib/device.ts`) never mount `App`, because mounting it opens the camera.
+
 ### Game phases (state machine)
 
 `splash → nicknames → trackingCheck → snip → countdown → solve → result`
