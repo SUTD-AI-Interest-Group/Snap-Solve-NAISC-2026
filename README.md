@@ -44,7 +44,7 @@ npm run format   # prettier --write
 
 After the first online visit, a service worker caches everything the game needs — app shell, MediaPipe WASM, hand-tracking model, audio — so subsequent loads work fully offline. Verify with the "Offline boot" checklist in `docs/smoke-test.md` before the conference.
 
-The "Offline" pill in the top-left of the screen is a network-status indicator (driven by `navigator.onLine`); it confirms the browser thinks it has no connectivity but doesn't itself verify that the SW is serving requests. Use DevTools → Application → Service Workers (and Cache Storage) for that.
+The "Offline" pill in the bottom-left of the screen is a network-status indicator (driven by `navigator.onLine`); it confirms the browser thinks it has no connectivity but doesn't itself verify that the SW is serving requests. Use DevTools → Application → Service Workers (and Cache Storage) for that.
 
 ## Project structure
 

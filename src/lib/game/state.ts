@@ -36,6 +36,20 @@ export type GameState =
 
 export const initialState: GameState = { phase: 'splash' };
 
+export type Phase = GameState['phase'];
+
+/** Phases driven by the camera and both players' hands; these need a landscape screen. */
+export function isHandsPhase(phase: Phase): boolean {
+  return (
+    phase === 'trackingCheck' || phase === 'snip' || phase === 'countdown' || phase === 'solve'
+  );
+}
+
+/** Phases with a pause menu: everything after the lobby screens. */
+export function canPause(phase: Phase): boolean {
+  return isHandsPhase(phase) || phase === 'result';
+}
+
 export type GameEvent =
   | { type: 'advanceFromSplash' }
   | { type: 'nicknamesSubmitted'; p1Name: string; p2Name: string }

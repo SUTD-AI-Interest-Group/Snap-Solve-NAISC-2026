@@ -30,8 +30,8 @@
   };
 
   const sizes: Record<Size, string> = {
-    default: 'h-10 px-5 py-2 text-base',
-    sm: 'h-8 px-3 text-sm',
+    default: 'h-11 px-5 py-2 text-base',
+    sm: 'h-8 px-3 text-sm pointer-coarse:h-11',
     lg: 'h-16 px-10 text-2xl'
   };
 </script>

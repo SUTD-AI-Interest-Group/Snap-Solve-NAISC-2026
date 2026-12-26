@@ -12,7 +12,7 @@
 
 <div class="pointer-events-none absolute inset-0 z-20">
   <div class="absolute inset-y-0 left-1/2 w-px bg-white/30"></div>
-  <div class="absolute top-8 left-0 w-1/2 px-8">
+  <div class="absolute top-8 left-0 w-1/2 px-20">
     <h3
       class="font-display mb-3 text-center text-4xl tracking-tight md:text-5xl"
       style="color: var(--color-p1)"
@@ -32,7 +32,7 @@
       ></div>
     </div>
   </div>
-  <div class="absolute top-8 right-0 w-1/2 px-8">
+  <div class="absolute top-8 right-0 w-1/2 px-20">
     <h3
       class="font-display mb-3 text-center text-4xl tracking-tight md:text-5xl"
       style="color: var(--color-p2)"

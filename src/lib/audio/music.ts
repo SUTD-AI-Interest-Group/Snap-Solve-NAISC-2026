@@ -7,8 +7,10 @@ let muted = false;
 const MUSIC_BASE = 0.35;
 let master = 1;
 
-function effectiveVolume(): number {
-  return muted ? 0 : master * MUSIC_BASE;
+function applyVolume(a: HTMLAudioElement) {
+  a.volume = master * MUSIC_BASE;
+  // iPadOS ignores `volume` on media elements, so silence needs `muted`.
+  a.muted = muted || master === 0;
 }
 
 export function playMusic(name: MusicName) {
@@ -16,10 +18,15 @@ export function playMusic(name: MusicName) {
   stopMusic();
   const a = new Audio(MUSIC_FILES[name]);
   a.loop = true;
-  a.volume = effectiveVolume();
+  applyVolume(a);
   a.play().catch((e) => console.warn('music play failed', e));
   current = a;
   currentName = name;
+}
+
+/** Start music the browser is holding back. Call from a tap or key press. */
+export function unlockMusic() {
+  if (current?.paused) current.play().catch(() => {});
 }
 
 export function stopMusic() {
@@ -30,11 +37,11 @@ export function stopMusic() {
 
 export function setMusicMuted(v: boolean) {
   muted = v;
-  if (current) current.volume = effectiveVolume();
+  if (current) applyVolume(current);
 }
 
 /** Set the master volume level (0–1). */
 export function setMusicVolume(level: number) {
   master = level;
-  if (current) current.volume = effectiveVolume();
+  if (current) applyVolume(current);
 }
