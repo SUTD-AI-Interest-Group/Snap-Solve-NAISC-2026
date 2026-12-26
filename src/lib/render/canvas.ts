@@ -1,5 +1,9 @@
+// The camera feed is 720p, so drawing at a tablet's full 2x density costs ~80%
+// more pixels per frame for no visible detail.
+const MAX_DPR = 1.5;
+
 export function resizeCanvasToDisplay(canvas: HTMLCanvasElement): void {
-  const dpr = window.devicePixelRatio || 1;
+  const dpr = Math.min(window.devicePixelRatio || 1, MAX_DPR);
   const rect = canvas.getBoundingClientRect();
   const w = Math.floor(rect.width * dpr);
   const h = Math.floor(rect.height * dpr);

@@ -5,7 +5,15 @@
 
 A 2-player, hand-tracked sliding-puzzle game for the SUTD AI student conference (NAISC). Players stand side-by-side at one laptop with one webcam, frame a "snip" of the camera view with two-handed pinch gestures, then race to reassemble that snip as a 3×3 sliding puzzle — also using pinch-and-drag.
 
-![Snap & Solve gameplay](docs/gameplay.png)
+## Screens
+
+<p align="center">
+  <img src="docs/screenshots/splash.png" alt="Snap & Solve title screen" width="32%" />
+  <img src="docs/screenshots/player-setup.png" alt="Player nickname setup screen" width="32%" />
+  <img src="docs/screenshots/tracking-check.png" alt="Live hand-tracking calibration screen" width="32%" />
+</p>
+
+From left to right: the title screen, player setup, and the live two-player hand-tracking check before each round.
 
 Built with **Svelte 5 + SvelteKit 2 + TypeScript + Tailwind v4 + anime.js v4 + MediaPipe Tasks Vision**.
 
@@ -34,9 +42,11 @@ npm run format   # prettier --write
 
 ## Offline support
 
-After the first online visit, a service worker caches everything the game needs — app shell, MediaPipe WASM, hand-tracking model, audio — so subsequent loads work fully offline. Verify with the "Offline boot" checklist in `docs/smoke-test.md` before the conference.
+The game is an installable PWA. On iPad, open it in Safari and use Share → Add to Home Screen; on an Android tablet, use Chrome's menu → Install app.
 
-The "Offline" pill in the top-left of the screen is a network-status indicator (driven by `navigator.onLine`); it confirms the browser thinks it has no connectivity but doesn't itself verify that the SW is serving requests. Use DevTools → Application → Service Workers (and Cache Storage) for that.
+A service worker caches everything the game needs, so later launches work fully offline. The app shell is cached first. The large files (MediaPipe WASM, tracking models, music) are cached once hand tracking has started, so leave the first visit open for about a minute. They live in a separate cache that survives deploys. When you update `@mediapipe/tasks-vision`, also update `MEDIAPIPE_VERSION` in `src/lib/vision/trackerAssets.ts` (a unit test checks this). When you replace a music track under the same file name, bump `LARGE_CACHE` in `src/service-worker.ts`. Verify with the "Offline boot" checklist in `docs/smoke-test.md` before the conference.
+
+The "Offline" pill in the bottom-left of the screen is a network-status indicator (driven by `navigator.onLine`); it confirms the browser thinks it has no connectivity but doesn't itself verify that the SW is serving requests. Use DevTools → Application → Service Workers (and Cache Storage) for that.
 
 ## Project structure
 
@@ -47,6 +57,8 @@ src/lib/
   vision/      # webcam, MediaPipe Hand Landmarker, smoothing, frame loop
   gesture/     # pinch detection, cursor, hand-to-player assignment (pure)
   game/        # state machine, board ops, snip math, slicer (pure)
+  highlights/  # reaction detection, frame window, GIFs, upload
+  server/      # Cloudflare R2 access (never sent to the browser)
   render/      # canvas drawing
   audio/       # SFX + music managers
   ui/          # Svelte components
@@ -78,16 +90,40 @@ The audio module gracefully no-ops on any missing or undecodable asset, so the g
 
 To replace with new tracks, drop a new file at the same path. The interface looks them up by filename in `src/lib/audio/assets.ts`.
 
+## Highlight clips
+
+While a match is played, the game keeps the last two minutes as small frames (10 per second). MediaPipe's Face Landmarker watches both players for smiles, surprise (a wide-open mouth or raised brows) and celebration (laughing, or arms up with a smile or open mouth), measured against each player's own resting face. Each reaction protects the 10 seconds around it, so those frames survive when the window moves on. The winning move, streaks and lead changes count as moments too.
+
+After the match, up to three moments become 10-second GIFs in the browser. The players scan a QR code to open a page with their clips. Without storage or internet, the clips can still be saved from the result screen. Settings are in `src/lib/config.ts`; detection thresholds are in `src/lib/highlights/expressions.ts`.
+
+### Clip storage (Cloudflare R2)
+
+1. In the Cloudflare dashboard, create an R2 bucket. Keep it private.
+2. Create an R2 API token with **Object Read & Write** access to that bucket only.
+3. In Netlify, add `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` and `R2_BUCKET` as environment variables, then redeploy. For local use, copy `.env.example` to `.env`.
+4. In the bucket's **Settings → CORS Policy**, allow the game to upload:
+
+```json
+[
+  {
+    "AllowedOrigins": ["https://sutd-snap-solve.netlify.app", "http://localhost:4173"],
+    "AllowedMethods": ["PUT"],
+    "AllowedHeaders": ["Content-Type"],
+    "MaxAgeSeconds": 3600
+  }
+]
+```
+
+Add a deploy preview's address to `AllowedOrigins` to test uploads there. The newest 10 games are kept and older ones are deleted when a new game is saved. For clips to disappear after the event as well, add an object lifecycle rule to the bucket.
+
 ## Deploy
 
-The game itself is a fully static SvelteKit build (`@sveltejs/adapter-static`) — it deploys to Netlify with no server-side code. Server-side concerns (highlight reel landing page + visit tracking) live in a Supabase Edge Function. Push to GitHub, connect the repo on Netlify, set the env vars from `.env.example`, done.
-
-Highlights also depend on a Supabase project (Postgres + Storage + the `highlights` Edge Function). See `supabase/migrations/` and `supabase/functions/` for the schema and function code; `supabase db push` + `supabase functions deploy highlights` does the setup.
+Push to GitHub and connect the repo on Netlify. The game itself is prerendered; `@sveltejs/adapter-netlify` turns the clip upload endpoint and the clip page into a Netlify function.
 
 ## Acknowledgements
 
-- Hand tracking: [@mediapipe/tasks-vision](https://github.com/google-ai-edge/mediapipe) — Apache 2.0. WASM and `hand_landmarker.task` model are self-hosted under `static/mediapipe/` for offline boot.
-- Highlights: [gif.js](https://github.com/jnordberg/gif.js) (MIT), [qrcode](https://github.com/soldair/node-qrcode) (MIT), [Supabase](https://supabase.com/) (Apache-2.0 for the SDK).
+- Hand and face tracking: [@mediapipe/tasks-vision](https://github.com/google-ai-edge/mediapipe) — Apache 2.0. WASM and the `hand_landmarker.task` and `face_landmarker.task` models are self-hosted under `static/mediapipe/` for offline boot.
+- Highlights: [gifenc](https://github.com/mattdesl/gifenc) (MIT), [qrcode](https://github.com/soldair/node-qrcode) (MIT), [aws4fetch](https://github.com/mhart/aws4fetch) (MIT).
 - See "Audio" section for SFX/music attribution.
 
 ## Backlog (KIV)
@@ -96,5 +132,5 @@ Tracked here, not blocking the conference demo:
 
 - **OneEuro filter key stability** (`src/lib/vision/frameLoop.ts:28`): re-key by MediaPipe handedness after verifying with logging that hand order swaps in practice.
 - Snip preview on the result screen (show the captured snip next to the final board).
-- Move tunable constants into `src/lib/config.ts`.
+- Move the remaining tunable constants into `src/lib/config.ts`.
 - Admin keyboard shortcut to skip phases for booth troubleshooting.

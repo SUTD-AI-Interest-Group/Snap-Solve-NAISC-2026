@@ -108,9 +108,9 @@
 </script>
 
 <section
-  class="pointer-events-auto absolute inset-0 z-40 flex flex-col items-center justify-center gap-6 overflow-hidden bg-black/85"
+  class="pointer-events-auto absolute inset-0 z-40 flex flex-col items-center justify-center-safe gap-6 overflow-x-hidden overflow-y-auto bg-black/85 py-6"
 >
-  <div bind:this={confettiEl} class="pointer-events-none absolute inset-0">
+  <div bind:this={confettiEl} class="pointer-events-none absolute inset-0 overflow-hidden">
     {#each Array(40) as _, i}
       <span
         class="absolute top-1/3 left-1/2 inline-block h-3 w-3 rounded"
@@ -139,43 +139,47 @@
     <Button size="lg" variant="outline" onclick={newPlayers}>New players</Button>
   </div>
 
-  <div class="z-10 mt-4 w-full max-w-sm px-6" data-lb-card style="opacity: 0;">
-    <div class="rounded-2xl border border-white/20 bg-white/10 p-5 shadow-2xl backdrop-blur-md">
-      <h3 class="mb-4 text-center text-sm font-bold tracking-widest text-white/70 uppercase">
-        Top Times
-      </h3>
-      <div class="flex flex-col gap-2">
-        {#each leaderboard.scores as score, i}
-          <div
-            class="flex items-center justify-between rounded-lg px-3 py-2 {i + 1 === highlightRank
-              ? 'new-score-row border border-white/30'
-              : ''}"
-            data-lb-row
-            style="opacity: 0;"
-          >
-            <div class="flex items-center gap-3">
-              <span class="w-4 text-right font-mono text-sm opacity-50">{i + 1}</span>
-              <span class="font-medium {i + 1 === highlightRank ? 'text-white' : 'text-white/90'}"
-                >{score.name}</span
-              >
-            </div>
-            <span
-              class="font-mono {i + 1 === highlightRank
-                ? 'font-bold text-[var(--color-primary)]'
-                : 'text-white/70'}"
+  <div
+    class="z-10 mt-4 flex w-full flex-col items-center gap-6 px-6 md:flex-row md:items-start md:justify-center"
+  >
+    <div class="w-full max-w-sm" data-lb-card style="opacity: 0;">
+      <div class="rounded-2xl border border-white/20 bg-white/10 p-5 shadow-2xl backdrop-blur-md">
+        <h3 class="mb-4 text-center text-sm font-bold tracking-widest text-white/70 uppercase">
+          Top Times
+        </h3>
+        <div class="flex flex-col gap-2">
+          {#each leaderboard.scores as score, i}
+            <div
+              class="flex items-center justify-between rounded-lg px-3 py-2 {i + 1 === highlightRank
+                ? 'new-score-row border border-white/30'
+                : ''}"
+              data-lb-row
+              style="opacity: 0;"
             >
-              {(score.bestTimeMs / 1000).toFixed(2)}s
-            </span>
-          </div>
-        {/each}
-        {#if leaderboard.scores.length === 0}
-          <p class="py-2 text-center text-sm italic opacity-50">No scores yet</p>
-        {/if}
+              <div class="flex items-center gap-3">
+                <span class="w-4 text-right font-mono text-sm opacity-50">{i + 1}</span>
+                <span class="font-medium {i + 1 === highlightRank ? 'text-white' : 'text-white/90'}"
+                  >{score.name}</span
+                >
+              </div>
+              <span
+                class="font-mono {i + 1 === highlightRank
+                  ? 'font-bold text-[var(--color-primary)]'
+                  : 'text-white/70'}"
+              >
+                {(score.bestTimeMs / 1000).toFixed(2)}s
+              </span>
+            </div>
+          {/each}
+          {#if leaderboard.scores.length === 0}
+            <p class="py-2 text-center text-sm italic opacity-50">No scores yet</p>
+          {/if}
+        </div>
       </div>
     </div>
-  </div>
 
-  <div class="z-10 mt-4 w-full max-w-md px-6">
-    <ShareCard />
+    <div class="w-full max-w-md">
+      <ShareCard />
+    </div>
   </div>
 </section>

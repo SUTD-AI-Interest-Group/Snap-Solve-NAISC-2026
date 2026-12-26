@@ -1,111 +1,82 @@
-import { env } from '$env/dynamic/public';
-import type { HighlightEvent, GameMeta } from '$lib/game/state';
-import { clipToGif } from './clipper';
-import { selectHighlights, type HighlightKind } from './selector';
-import { uploadGame } from './uploader';
+import type { GameMeta } from '$lib/game/state';
+import { framesToGif } from './clipper';
+import type { HighlightKind } from './selector';
+import type { HighlightSession } from './session';
+import { uploadReel } from './uploader';
 
-export type PipelineStage = 'idle' | 'clipping' | 'uploading' | 'ready' | 'error';
+/**
+ * `local` means the clips are ready but couldn't be uploaded; `none` means the
+ * match had no clips to show.
+ */
+export type PipelineStage = 'recording' | 'clipping' | 'uploading' | 'ready' | 'local' | 'none';
 
 export type PipelineHighlight = {
   kind: HighlightKind;
-  player: 'p1' | 'p2';
-  gif: Blob;
   caption: string;
-  firstFrame: ImageBitmap;
+  gif: Blob;
+  /** Object URL for showing and saving the GIF on this device. */
+  url: string;
 };
 
-export const pipeline = $state<{
+type Pipeline = {
   stage: PipelineStage;
-  completedClips: number;
   totalClips: number;
   landingUrl: string | null;
   highlights: PipelineHighlight[];
-  errorMessage: string | null;
-}>({
-  stage: 'idle',
-  completedClips: 0,
+};
+
+const initial = (): Pipeline => ({
+  stage: 'recording',
   totalClips: 0,
   landingUrl: null,
-  highlights: [],
-  errorMessage: null
+  highlights: []
 });
 
-let abortController: AbortController | null = null;
+export const pipeline = $state<Pipeline>(initial());
+
+let running: AbortController | null = null;
 
 export function resetPipeline(): void {
-  abortController?.abort();
-  abortController = null;
-  pipeline.stage = 'idle';
-  pipeline.completedClips = 0;
-  pipeline.totalClips = 0;
-  pipeline.landingUrl = null;
-  pipeline.highlights = [];
-  pipeline.errorMessage = null;
+  running?.abort();
+  running = null;
+  pipeline.highlights.forEach((h) => URL.revokeObjectURL(h.url));
+  Object.assign(pipeline, initial());
 }
 
-export async function runPipeline(
-  recording: Blob,
-  events: HighlightEvent[],
-  startedAtMs: number,
-  meta: GameMeta
-): Promise<void> {
+/** Turn a finished match into GIFs and upload them. Progress shows in `pipeline`. */
+export async function runPipeline(session: HighlightSession, meta: GameMeta): Promise<void> {
   resetPipeline();
-  abortController = new AbortController();
-  const signal = abortController.signal;
+  const { signal } = (running = new AbortController());
 
-  const windows = selectHighlights(events, startedAtMs, meta.winner, meta.p1Name, meta.p2Name);
-  if (windows.length === 0) {
-    pipeline.stage = 'error';
-    pipeline.errorMessage = 'No highlights found in this match.';
-    return;
-  }
-
+  const clips = await session.finish();
+  if (signal.aborted) return;
   pipeline.stage = 'clipping';
-  pipeline.totalClips = windows.length;
+  pipeline.totalClips = clips.length;
 
-  const clipped: Array<{ window: (typeof windows)[number]; gif: Blob; firstFrame: ImageBitmap }> =
-    [];
-  for (const window of windows) {
+  for (const { kind, caption, frames } of clips) {
     try {
-      const { gif, firstFrame } = await clipToGif(recording, window, signal);
-      clipped.push({ window, gif, firstFrame });
-      pipeline.highlights = [
-        ...pipeline.highlights,
-        {
-          kind: window.kind,
-          player: window.player,
-          gif,
-          caption: window.caption,
-          firstFrame
-        }
-      ];
-      pipeline.completedClips += 1;
-    } catch (err) {
-      if ((err as Error)?.name === 'AbortError') return;
-      console.error('runPipeline: clipping failed for window', window, err);
-      // Skip this window but continue with the rest.
+      const gif = await framesToGif(frames, signal);
+      if (signal.aborted) return;
+      pipeline.highlights.push({ kind, caption, gif, url: URL.createObjectURL(gif) });
+    } catch (e) {
+      if (signal.aborted) return;
+      console.error(`making the ${kind} clip failed:`, e);
     }
   }
-
-  if (clipped.length === 0) {
-    pipeline.stage = 'error';
-    pipeline.errorMessage = 'All clip encodes failed.';
+  if (pipeline.highlights.length === 0) {
+    pipeline.stage = 'none';
     return;
   }
 
   pipeline.stage = 'uploading';
-  const functionUrl = env.PUBLIC_HIGHLIGHTS_FUNCTION_URL ?? '';
-  if (!functionUrl) {
-    pipeline.stage = 'error';
-    pipeline.errorMessage = 'Highlights function URL not configured.';
-    return;
+  try {
+    const landingUrl = await uploadReel(meta, pipeline.highlights, signal);
+    if (signal.aborted) return;
+    pipeline.landingUrl = landingUrl;
+    pipeline.stage = 'ready';
+  } catch (e) {
+    if (signal.aborted) return;
+    console.warn('uploading highlights failed; keeping them on this device:', e);
+    pipeline.stage = 'local';
   }
-  const uploaded = await uploadGame(meta, clipped, functionUrl);
-  if (!uploaded) {
-    pipeline.stage = 'error';
-    pipeline.errorMessage = 'Could not save your highlights to the cloud.';
-    return;
-  }
-  pipeline.landingUrl = uploaded.landingUrl;
-  pipeline.stage = 'ready';
 }

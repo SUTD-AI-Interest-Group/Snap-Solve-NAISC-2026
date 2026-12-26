@@ -1,6 +1,6 @@
 // scripts/fetch-mediapipe-assets.mjs
 //
-// Downloads MediaPipe Tasks Vision WASM assets and the hand_landmarker model
+// Downloads MediaPipe Tasks Vision WASM assets and the hand and face models
 // into static/mediapipe/. Pinned to the exact @mediapipe/tasks-vision version
 // in package.json. A version marker file (.version) records what's on disk;
 // when the pinned version changes we re-download instead of trusting stale
@@ -27,9 +27,11 @@ const wasmFiles = [
   'vision_wasm_nosimd_internal.wasm'
 ];
 
-const modelUrl =
-  'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
-const modelPath = resolve(outDir, 'hand_landmarker.task');
+const modelBase = 'https://storage.googleapis.com/mediapipe-models';
+const models = {
+  'hand_landmarker.task': `${modelBase}/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task`,
+  'face_landmarker.task': `${modelBase}/face_landmarker/face_landmarker/float16/1/face_landmarker.task`
+};
 
 mkdirSync(wasmDir, { recursive: true });
 
@@ -58,7 +60,9 @@ async function download(url, dest) {
 for (const f of wasmFiles) {
   await download(`${cdn}/${f}`, resolve(wasmDir, f));
 }
-await download(modelUrl, modelPath);
+for (const [name, url] of Object.entries(models)) {
+  await download(url, resolve(outDir, name));
+}
 
 // Write the marker AFTER all downloads succeed so a partial run doesn't
 // poison the marker.

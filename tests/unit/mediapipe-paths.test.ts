@@ -1,7 +1,12 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 
 vi.mock('@mediapipe/tasks-vision', () => {
-  const FilesetResolver = { forVisionTasks: vi.fn(async () => ({})) };
+  const FilesetResolver = {
+    forVisionTasks: vi.fn(async (base: string) => ({
+      wasmLoaderPath: `${base}/vision_wasm_internal.js`,
+      wasmBinaryPath: `${base}/vision_wasm_internal.wasm`
+    }))
+  };
   const HandLandmarker = {
     createFromOptions: vi.fn(async () => ({
       detectForVideo: () => ({ landmarks: [], handedness: [], worldLandmarks: [] })
@@ -10,27 +15,44 @@ vi.mock('@mediapipe/tasks-vision', () => {
   return { FilesetResolver, HandLandmarker };
 });
 
-import { FilesetResolver, HandLandmarker } from '@mediapipe/tasks-vision';
-import { initHandLandmarker } from '../../src/lib/vision/mediapipe';
+import versionOnDisk from '../../static/mediapipe/.version?raw';
+import {
+  FACE_MODEL_URL,
+  MEDIAPIPE_VERSION,
+  TRACKER_ASSETS
+} from '../../src/lib/vision/trackerAssets';
 
-describe('mediapipe paths', () => {
-  beforeEach(() => {
-    // Each it() must observe its own init() call; otherwise reading
-    // mock.calls[0] in test 2 could pick up test 1's call.
-    vi.clearAllMocks();
+// The loader keeps its result for the page's lifetime, so load a fresh copy per test.
+async function freshInit() {
+  vi.resetModules();
+  return (await import('../../src/lib/vision/mediapipe')).initHandLandmarker;
+}
+
+describe('mediapipe loading', () => {
+  it('pins the asset URLs to the MediaPipe version on disk', () => {
+    expect(MEDIAPIPE_VERSION).toBe(versionOnDisk.trim());
   });
 
-  it('passes the self-hosted wasm path to FilesetResolver', async () => {
-    await initHandLandmarker();
-    expect(FilesetResolver.forVisionTasks).toHaveBeenLastCalledWith('/mediapipe/wasm');
+  it('loads exactly the URLs the service worker caches', async () => {
+    const init = await freshInit();
+    const { HandLandmarker: fresh } = await import('@mediapipe/tasks-vision');
+    await init();
+    const [fileset, options] = vi.mocked(fresh.createFromOptions).mock.calls.at(-1)!;
+    expect([
+      fileset.wasmLoaderPath,
+      fileset.wasmBinaryPath,
+      options.baseOptions?.modelAssetPath
+    ]).toEqual(TRACKER_ASSETS.filter((url) => url !== FACE_MODEL_URL));
   });
 
-  it('passes the self-hosted model path to HandLandmarker', async () => {
-    await initHandLandmarker();
-    const calls = (HandLandmarker.createFromOptions as unknown as { mock: { calls: unknown[][] } })
-      .mock.calls;
-    expect(calls.length).toBeGreaterThan(0);
-    const arg = calls[calls.length - 1][1] as { baseOptions: { modelAssetPath: string } };
-    expect(arg.baseOptions.modelAssetPath).toBe('/mediapipe/hand_landmarker.task');
+  it('shares one load between calls and retries after a failure', async () => {
+    const init = await freshInit();
+    const { HandLandmarker: fresh } = await import('@mediapipe/tasks-vision');
+    const create = vi.mocked(fresh.createFromOptions);
+    create.mockClear();
+    create.mockRejectedValueOnce(new Error('offline'));
+    await expect(init()).rejects.toThrow('offline');
+    await Promise.all([init(), init()]);
+    expect(create).toHaveBeenCalledTimes(2);
   });
 });

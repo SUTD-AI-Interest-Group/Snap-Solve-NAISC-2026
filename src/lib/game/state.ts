@@ -20,7 +20,7 @@ export type GameState =
       p2Name: string;
       p1Ready: number;
       p2Ready: number;
-      bothStableMs: number | null;
+      autoCountdownMs: number | null;
     }
   | { phase: 'snip'; p1Name: string; p2Name: string; p1: SnipState; p2: SnipState }
   | { phase: 'countdown'; remainingMs: number; p1: PlayerSetup; p2: PlayerSetup }
@@ -35,6 +35,20 @@ export type GameState =
   | { phase: 'result'; winner: Winner; durationMs: number; p1: PlayerGame; p2: PlayerGame };
 
 export const initialState: GameState = { phase: 'splash' };
+
+export type Phase = GameState['phase'];
+
+/** Phases driven by the camera and both players' hands; these need a landscape screen. */
+export function isHandsPhase(phase: Phase): boolean {
+  return (
+    phase === 'trackingCheck' || phase === 'snip' || phase === 'countdown' || phase === 'solve'
+  );
+}
+
+/** Phases with a pause menu: everything after the lobby screens. */
+export function canPause(phase: Phase): boolean {
+  return isHandsPhase(phase) || phase === 'result';
+}
 
 export type GameEvent =
   | { type: 'advanceFromSplash' }
@@ -67,8 +81,11 @@ export const EMPTY_GESTURES: GestureSnapshot = {
 };
 
 // ─── Highlights ──────────────────────────────────────────────────────
-// Events emitted by tick() during the solve phase, consumed by the
-// highlights selector after the game ends.
+// Moments worth a clip. tick() emits the gameplay ones during the solve phase;
+// the expression detector adds players' reactions. `tMs` is on the match clock
+// (src/lib/highlights/session.ts), which stops while the game is paused.
+
+export type Expression = 'smile' | 'surprise' | 'celebration';
 
 export type HighlightEvent =
   | {
@@ -86,6 +103,13 @@ export type HighlightEvent =
       leader: PlayerId;
       p1Correct: number;
       p2Correct: number;
+      tMs: number;
+    }
+  | {
+      kind: 'expression';
+      player: PlayerId;
+      expression: Expression;
+      strength: number;
       tMs: number;
     };
 

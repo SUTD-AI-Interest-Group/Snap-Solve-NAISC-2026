@@ -144,9 +144,9 @@
     class="flex min-h-0 flex-1 flex-col items-center justify-center gap-6 px-6 md:gap-8"
     data-splash-hero
   >
-    <div class="flex w-full items-center justify-center gap-6 md:gap-10">
+    <div class="flex w-full items-center justify-center gap-6 lg:gap-10">
       <div
-        class="splash-idle-hand w-24 shrink-0 md:w-36 lg:w-44"
+        class="splash-idle-hand w-24 shrink-0 lg:w-36 xl:w-44"
         style="color: var(--color-p1); --scale-x: -1;"
         data-splash-hand="left"
         aria-hidden="true"
@@ -155,7 +155,7 @@
       </div>
 
       <h1
-        class="font-display text-center text-7xl leading-none tracking-tight drop-shadow-[0_6px_0_rgba(34,27,22,0.15)] md:text-8xl lg:text-9xl"
+        class="font-display text-center text-[clamp(3rem,9vw,8rem)] leading-none tracking-tight whitespace-nowrap drop-shadow-[0_6px_0_rgba(34,27,22,0.15)]"
         data-splash-title
       >
         {#each letters as ch, i}
@@ -170,7 +170,7 @@
       </h1>
 
       <div
-        class="splash-idle-hand w-24 shrink-0 md:w-36 lg:w-44"
+        class="splash-idle-hand w-24 shrink-0 lg:w-36 xl:w-44"
         style="color: var(--color-p2); --scale-x: 1; animation-delay: 1.75s;"
         data-splash-hand="right"
         aria-hidden="true"
@@ -190,15 +190,22 @@
 
     <!-- (5) CTA moved up -->
     <div class="splash-idle-cta mt-4" data-splash-cta>
-      <Button size="lg" onclick={advance}>Press SPACE to play</Button>
+      <Button size="lg" onclick={advance}
+        ><span class="pointer-coarse:hidden">Press SPACE to play</span>
+        <span class="hidden pointer-coarse:inline">Tap to play</span></Button
+      >
     </div>
   </div>
 
   <!-- (4) Characters + (6) Leaderboard (Bleeding out bottom) -->
-  <footer class="grid h-64 shrink-0 grid-cols-[1fr_auto_1fr] items-end px-8 md:px-16">
-    <div class="flex justify-start pb-8 md:pb-12" data-splash-char="p1" aria-hidden="true">
+  <!-- Purely decorative, and the characters can reach up behind the CTA on
+       short screens, so it must never swallow a tap. -->
+  <footer
+    class="pointer-events-none grid h-64 shrink-0 grid-cols-[1fr_auto_1fr] grid-rows-[100%] items-end px-8 lg:px-16"
+  >
+    <div class="flex min-w-0 justify-start self-start" data-splash-char="p1" aria-hidden="true">
       <div
-        class="splash-idle-char w-32 md:w-44 lg:w-56"
+        class="splash-idle-char w-full max-w-[440px] [&>svg]:h-auto [&>svg]:w-full"
         style="color: var(--color-p1); --scale-x: 1;"
       >
         {@html playerSvg}
@@ -206,7 +213,11 @@
     </div>
 
     <!-- Leaderboard container -->
-    <div class="relative flex h-full w-80 flex-col justify-end" data-splash-lb style="opacity: 0;">
+    <div
+      class="relative flex h-full w-64 flex-col justify-end lg:w-80"
+      data-splash-lb
+      style="opacity: 0;"
+    >
       <div
         class="leaderboard-mask flex w-full flex-col overflow-hidden rounded-t-2xl border-t border-r border-l border-white/40 bg-white/50 p-5 pb-10 backdrop-blur-md"
       >
@@ -236,9 +247,9 @@
       </div>
     </div>
 
-    <div class="flex justify-end pb-8 md:pb-12" data-splash-char="p2" aria-hidden="true">
+    <div class="flex min-w-0 justify-end self-start" data-splash-char="p2" aria-hidden="true">
       <div
-        class="splash-idle-char w-32 md:w-44 lg:w-56"
+        class="splash-idle-char w-full max-w-[440px] [&>svg]:h-auto [&>svg]:w-full"
         style="color: var(--color-p2); --scale-x: -1; animation-delay: 2s;"
       >
         {@html playerSvg}

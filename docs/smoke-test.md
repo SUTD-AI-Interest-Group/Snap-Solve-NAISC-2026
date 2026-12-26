@@ -27,6 +27,18 @@ Run before each commit-to-main and before the conference. Browser: Chrome (lates
 15. [ ] Deny camera permission in a fresh incognito window → friendly modal with a working Retry that reloads after re-granting.
 16. [ ] FPS (Chrome devtools Performance panel, "Frames per second" meter): sustained ≥ 20 FPS with 4 hands present on the demo laptop.
 
+## Tablet (iPad and Android)
+
+Run on a real device over HTTPS; browser emulation can't reproduce these.
+
+1. [ ] Splash says "Tap to play", and the first tap starts the music.
+2. [ ] Nicknames: with the on-screen keyboard open, both fields and "Let's go!" stay visible. The keyboard's Next key moves to the empty field.
+3. [ ] The camera picture isn't visibly squashed (thin bars above and below on 4:3 iPads are expected).
+4. [ ] The pause button (top-left) opens the menu, and the mute button silences the music.
+5. [ ] Turning the tablet upright mid-solve shows "Rotate your tablet" and stops the timer; turning it back resumes.
+6. [ ] Switching apps mid-solve and returning shows the pause menu with the timer unchanged and the camera live after Continue.
+7. [ ] The screen stays awake through a full round without being touched.
+
 ## Performance acceptance
 
 - Run on the actual demo laptop, with the actual webcam, under approximate booth lighting.
@@ -36,11 +48,17 @@ Run before each commit-to-main and before the conference. Browser: Chrome (lates
 
 1. [ ] Visit production URL while online; let splash render.
 2. [ ] DevTools → Application → Service Workers → confirm `service-worker.js` is `activated and running`.
-3. [ ] DevTools → Application → Cache Storage → confirm `snap-solve-<version>` is populated (includes `/mediapipe/wasm/`, `/mediapipe/hand_landmarker.task`, `/audio/*`, app shell).
+3. [ ] DevTools → Application → Cache Storage → confirm `snap-solve-<version>` holds the app shell (including `/`) and, about a minute after hand tracking starts, `snap-solve-large-v1` holds six files: four under `/mediapipe/` and the two music loops.
 4. [ ] DevTools → Network → check "Offline".
 5. [ ] Hard refresh (Ctrl/Cmd+Shift+R). Splash must render, tracking-check must work, one full game round must complete.
-6. [ ] Confirm the "Offline" pill is visible in top-left (network indicator; doesn't itself verify SW cache use).
+6. [ ] Confirm the "Offline" pill is visible in bottom-left (network indicator; doesn't itself verify SW cache use).
 7. [ ] Toggle Network back online; pill disappears.
+
+## Phones
+
+1. [ ] Open the site on a phone: the "open it on a tablet or computer" splash appears, in both orientations, with no camera prompt.
+2. [ ] "Send the link" opens the share sheet.
+3. [ ] Open it on an iPad and an Android tablet: the game itself loads.
 
 ## Conference-day pre-flight
 
@@ -51,13 +69,13 @@ Run before each commit-to-main and before the conference. Browser: Chrome (lates
 
 ## Highlights
 
-Requires `.env` env vars set + Supabase project provisioned + Edge Function deployed.
+Needs the R2 variables and CORS policy from the README. Steps 1–4 also work without them.
 
-1. [ ] Play one full match through to the result screen.
-2. [ ] Share card appears under the leaderboard with the "Cooking up your highlights…" state for ~10 seconds.
-3. [ ] When ready, the QR code is visible alongside a 3-thumbnail strip.
-4. [ ] Scan the QR on a phone → landing page loads → shows the GIFs + download buttons.
-5. [ ] Tap Download on one GIF → file saves with name `snap-solve-<kind>.gif`.
-6. [ ] In Supabase Dashboard → Tables → `games`, the latest row's `visits` column is `1` after the first scan, `2` after a second visit, etc.
-7. [ ] Play 4+ more games. After enough games (counting up to 3 GIFs each), the original first-game's GIFs return 404 (capped at 10).
-8. [ ] Turn off Wi-Fi mid-match, finish the game → share card shows the error fallback with download buttons that work without network.
+1. [ ] Play a full match. During it, one player smiles broadly, one opens their mouth wide, and the winner celebrates. Hold each for about a second.
+2. [ ] The game stays smooth throughout, on the slowest target tablet too.
+3. [ ] On the result screen the card says "Filming your reaction…" for 5 seconds, then makes up to 3 clips.
+4. [ ] Each clip is about 10 seconds, shows the reaction or the winning move, and the faces aren't dimmed.
+5. [ ] Scan the QR code with a phone: the clips play and "Save" stores the GIF. The phone isn't asked for its camera.
+6. [ ] Talk normally for a match: talking alone makes no "can't believe it" clip.
+7. [ ] Pause for 20 seconds just before a reaction: the clip has no gap or freeze.
+8. [ ] Turn off Wi-Fi before the match ends: the card offers "Save" buttons, and they work.

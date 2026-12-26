@@ -1,0 +1,31 @@
+import { error } from '@sveltejs/kit';
+import { gifKey, isReelId, metaKey, type ReelMeta } from '$lib/highlights/reel';
+import { r2FromEnv } from '$lib/server/r2';
+import type { PageServerLoad } from './$types';
+
+// The layout prerenders by default; this page depends on what's in storage.
+export const prerender = false;
+
+export const load: PageServerLoad = async ({ params, setHeaders }) => {
+  // The clip links expire, and the clips themselves get replaced by newer games.
+  setHeaders({ 'cache-control': 'private, no-store' });
+  const { id } = params;
+  if (!isReelId(id)) error(404, 'No such reel');
+  const r2 = r2FromEnv();
+  if (!r2) error(503, 'Highlight storage is not configured');
+  const meta = await r2.getJson<ReelMeta>(metaKey(id));
+  if (!meta) error(404, 'This reel has expired');
+  return {
+    p1Name: meta.p1Name,
+    p2Name: meta.p2Name,
+    winner: meta.winner,
+    durationMs: meta.durationMs,
+    clips: await Promise.all(
+      meta.clips.map(async ({ kind, caption }, i) => ({
+        caption,
+        src: await r2.viewUrl(gifKey(id, i)),
+        download: await r2.viewUrl(gifKey(id, i), `snap-solve-${i + 1}-${kind}.gif`)
+      }))
+    )
+  };
+};

@@ -1,14 +1,24 @@
 {
+  "id": "/",
   "name": "Snap & Solve",
   "short_name": "Snap & Solve",
   "description": "A 2-player, hand-tracked sliding-puzzle game for NAISC.",
+  "lang": "en",
   "start_url": "/",
+  "scope": "/",
   "display": "fullscreen",
   "orientation": "landscape",
   "background_color": "#221b16",
   "theme_color": "#221b16",
+  "categories": ["games"],
   "icons": [
-    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
-    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" }
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    {
+      "src": "/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
   ]
 }

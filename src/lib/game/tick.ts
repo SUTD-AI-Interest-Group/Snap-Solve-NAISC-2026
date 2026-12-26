@@ -15,7 +15,7 @@ import { rectFromCorners, clampToPlayerHalf, hasMinSize } from './snip';
 export type TickResult = { state: GameState; events: HighlightEvent[] };
 
 const READY_HOLD_TARGET_MS = 2000;
-const BOTH_STABLE_DWELL_MS = 1000;
+const AUTO_COUNTDOWN_MS = 3000;
 const SNIP_HOLD_MS = 1500;
 const SOLVE_DURATION_MS = 5 * 60 * 1000;
 
@@ -133,7 +133,7 @@ export function tick(state: GameState, event: GameEvent, gestures: GestureSnapsh
         p2Name: state.p2.name,
         p1Ready: 0,
         p2Ready: 0,
-        bothStableMs: null
+        autoCountdownMs: null
       },
       events: []
     };
@@ -154,7 +154,7 @@ export function tick(state: GameState, event: GameEvent, gestures: GestureSnapsh
             p2Name: event.p2Name,
             p1Ready: 0,
             p2Ready: 0,
-            bothStableMs: null
+            autoCountdownMs: null
           },
           events: []
         };
@@ -171,8 +171,8 @@ export function tick(state: GameState, event: GameEvent, gestures: GestureSnapsh
       const bothFull = p1Ready >= READY_HOLD_TARGET_MS && p2Ready >= READY_HOLD_TARGET_MS;
 
       if (bothFull) {
-        const stable = (state.bothStableMs ?? 0) + dt;
-        if (stable >= BOTH_STABLE_DWELL_MS) {
+        const remaining = (state.autoCountdownMs ?? AUTO_COUNTDOWN_MS) - dt;
+        if (remaining <= 0) {
           return {
             state: {
               phase: 'snip',
@@ -184,9 +184,9 @@ export function tick(state: GameState, event: GameEvent, gestures: GestureSnapsh
             events: []
           };
         }
-        return { state: { ...state, p1Ready, p2Ready, bothStableMs: stable }, events: [] };
+        return { state: { ...state, p1Ready, p2Ready, autoCountdownMs: remaining }, events: [] };
       }
-      return { state: { ...state, p1Ready, p2Ready, bothStableMs: null }, events: [] };
+      return { state: { ...state, p1Ready, p2Ready, autoCountdownMs: null }, events: [] };
     }
 
     case 'snip': {
