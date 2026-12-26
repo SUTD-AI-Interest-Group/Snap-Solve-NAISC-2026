@@ -21,15 +21,31 @@ export function initHandLandmarker(numHands = 4): Promise<HandLandmarker> {
 async function load(numHands: number): Promise<HandLandmarker> {
   const { FilesetResolver, HandLandmarker } = await import('@mediapipe/tasks-vision');
   const fileset = versionFileset(await FilesetResolver.forVisionTasks(WASM_BASE));
-  const created = await HandLandmarker.createFromOptions(fileset, {
-    baseOptions: { modelAssetPath: MODEL_URL, delegate: 'GPU' },
-    runningMode: 'VIDEO',
-    numHands,
-    minHandDetectionConfidence: 0.5,
-    minHandPresenceConfidence: 0.5,
-    minTrackingConfidence: 0.5
-  });
-  warmUp(created);
+  const create = (delegate: 'GPU' | 'CPU') =>
+    HandLandmarker.createFromOptions(fileset, {
+      baseOptions: { modelAssetPath: MODEL_URL, delegate },
+      runningMode: 'VIDEO',
+      numHands,
+      minHandDetectionConfidence: 0.5,
+      minHandPresenceConfidence: 0.5,
+      minTrackingConfidence: 0.5
+    });
+
+  // A GPU that can't run the model still loads it, and only fails on the first
+  // detection. The CPU is slower but works there.
+  let created = await create('GPU');
+  try {
+    warmUp(created);
+  } catch (e) {
+    console.warn('GPU hand tracking failed, using the CPU:', e);
+    try {
+      created.close();
+    } catch {
+      // Closing a tracker that has crashed can throw too.
+    }
+    created = await create('CPU');
+    warmUp(created);
+  }
   landmarker = created;
   performance.mark('tracker-ready');
   return created;
@@ -41,14 +57,23 @@ async function load(numHands: number): Promise<HandLandmarker> {
  */
 function warmUp(l: HandLandmarker) {
   if (typeof document === 'undefined') return;
-  try {
-    const blank = document.createElement('canvas');
-    blank.width = blank.height = 64;
-    blank.getContext('2d')?.fillRect(0, 0, 64, 64);
-    l.detectForVideo(blank, performance.now());
-  } catch (e) {
-    console.warn('tracker warm-up failed (continuing):', e);
-  }
+  const blank = document.createElement('canvas');
+  blank.width = blank.height = 64;
+  blank.getContext('2d')?.fillRect(0, 0, 64, 64);
+  l.detectForVideo(blank, performance.now());
+}
+
+/** Explain a failed load, with advice that fits the cause. */
+export function describeTrackerError(e: unknown): string {
+  // Without WebGL 2 the tracker can't read camera frames, even on the CPU.
+  if (!document.createElement('canvas').getContext('webgl2'))
+    return "Hand tracking needs graphics acceleration (WebGL 2), which is off or unavailable in this browser. Turn on graphics acceleration in the browser's settings, or try another browser, then reload the page.";
+  // A script that fails to download rejects with a bare Event.
+  const reason =
+    e instanceof Event
+      ? 'the tracking engine did not download'
+      : ((e as { message?: string } | null)?.message ?? String(e));
+  return `Hand tracking failed to load: ${reason}. Check your internet connection and click Retry.`;
 }
 
 /** Detect hands in the current video frame. Empty until the tracker has loaded. */

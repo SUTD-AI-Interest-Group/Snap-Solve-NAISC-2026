@@ -2,7 +2,7 @@
   import { onMount } from 'svelte';
   import { openWebcam, listCameras, type WebcamHandle } from '$lib/vision/webcam';
   import { saveCameraId } from '$lib/vision/cameraStorage';
-  import { initHandLandmarker } from '$lib/vision/mediapipe';
+  import { describeTrackerError, initHandLandmarker } from '$lib/vision/mediapipe';
   import { initFaceLandmarker } from '$lib/vision/faces';
   import { startFrameLoop } from '$lib/vision/frameLoop';
   import { game, paused, portrait, camera, volume, tracker } from '$lib/store.svelte';
@@ -173,8 +173,7 @@
       await trackerLoad;
     } catch (e) {
       if (myToken !== initToken) return;
-      const msg = (e as { message?: string } | null)?.message ?? String(e);
-      trackingError = `Hand tracking failed to load: ${msg}. Check your internet connection and click Retry.`;
+      trackingError = describeTrackerError(e);
       teardown();
       initializing = false;
       return;
