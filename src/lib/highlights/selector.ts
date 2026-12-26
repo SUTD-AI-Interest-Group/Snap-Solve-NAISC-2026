@@ -33,12 +33,14 @@ const EXPRESSION_CAPTION: Record<Expression, (name: string) => string> = {
 /**
  * Pick the best moments, most important first: the win, then players' reactions
  * by strength, then the best streak and the last change of lead. Runs both
- * during the game (to decide which frames to protect) and after it.
+ * during the game (to decide which frames to protect) and after it. Moments in
+ * `chosen` are already settled: they come first and count towards `max`.
  */
 export function selectHighlights(
   events: HighlightEvent[],
   names: Record<PlayerId, string>,
-  max: number = HIGHLIGHTS_CONFIG.maxHighlightsPerGame
+  max: number = HIGHLIGHTS_CONFIG.maxHighlightsPerGame,
+  chosen: HighlightWindow[] = []
 ): HighlightWindow[] {
   const { clipBeforeMs, clipAfterMs, winBeforeMs, winAfterMs } = HIGHLIGHTS_CONFIG;
   const candidates: HighlightWindow[] = [];
@@ -76,7 +78,7 @@ export function selectHighlights(
   const flip = events.findLast((e) => e.kind === 'leadFlip');
   if (flip) add('comeback', flip.leader, flip.tMs, `${names[flip.leader]} takes the lead!`);
 
-  const picked: HighlightWindow[] = [];
+  const picked = [...chosen];
   for (const c of candidates) {
     if (picked.length >= max) break;
     if (!picked.some((p) => overlapFraction(c, p) > MAX_OVERLAP_FRACTION)) picked.push(c);

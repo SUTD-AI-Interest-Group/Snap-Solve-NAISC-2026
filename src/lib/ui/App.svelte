@@ -227,19 +227,22 @@
     };
   });
 
-  /** Film the match, then hand it over once the final reaction is in. */
+  function abandonMatch() {
+    highlights?.dispose();
+    highlights = null;
+  }
+
+  /** Film the match. The clips are finished off as soon as it ends. */
   function updateHighlights(dt: number, events: HighlightEvent[], frame: Frame) {
     const s = game.state;
-    if (s.phase === 'splash' || s.phase === 'nicknames') {
-      highlights = null;
-      return;
-    }
-    if (s.phase === 'trackingCheck' && highlights?.started) highlights = null;
+    if (s.phase === 'splash' || s.phase === 'nicknames') return abandonMatch();
+    if (s.phase === 'trackingCheck' && highlights?.started) abandonMatch();
     if (s.phase === 'trackingCheck')
       highlights ??= new HighlightSession({ p1: s.p1Name, p2: s.p2Name });
     if (!highlights || !cam) return;
+    const wasEnded = highlights.ended;
     highlights.update(dt, s, events, frame, cam.video);
-    if (s.phase === 'result' && highlights.done) {
+    if (s.phase === 'result' && !wasEnded) {
       const meta = {
         p1Name: s.p1.name,
         p2Name: s.p2.name,
@@ -247,8 +250,9 @@
         durationMs: s.durationMs
       };
       runPipeline(highlights, meta).catch((e) => console.error('highlights failed:', e));
-      highlights = null;
     }
+    // The rest is up to the pipeline; only the final reaction was left to film.
+    if (highlights.done) highlights = null;
   }
 
   // Re-open the webcam on a different device, reusing the already-loaded

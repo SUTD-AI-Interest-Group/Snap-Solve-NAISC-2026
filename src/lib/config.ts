@@ -5,6 +5,8 @@ export const HIGHLIGHTS_CONFIG = {
   windowMs: 120_000,
   /** Frames per second, both captured and in the finished GIF. */
   captureFps: 10,
+  /** How long a GIF rests on its last frame before looping. */
+  lastFrameMs: 100,
   frameWidth: 480,
   jpegQuality: 0.8,
   /** Each clip runs from `clipBeforeMs` before its moment to `clipAfterMs` after. */

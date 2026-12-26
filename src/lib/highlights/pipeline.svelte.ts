@@ -1,36 +1,31 @@
+import { HIGHLIGHTS_CONFIG } from '$lib/config';
 import type { GameMeta } from '$lib/game/state';
-import { framesToGif } from './clipper';
-import type { HighlightKind } from './selector';
+import type { HighlightWindow } from './selector';
 import type { HighlightSession } from './session';
 import { uploadReel } from './uploader';
 
 /**
- * `local` means the clips are ready but couldn't be uploaded; `none` means the
- * match had no clips to show.
+ * `recording` and `clipping` mean more clips may still come. `local` means the
+ * clips are ready but couldn't be uploaded; `none` means there are no clips.
  */
 export type PipelineStage = 'recording' | 'clipping' | 'uploading' | 'ready' | 'local' | 'none';
 
 export type PipelineHighlight = {
-  kind: HighlightKind;
+  kind: HighlightWindow['kind'];
   caption: string;
   gif: Blob;
+  durationMs: number;
   /** Object URL for showing and saving the GIF on this device. */
   url: string;
 };
 
 type Pipeline = {
   stage: PipelineStage;
-  totalClips: number;
   landingUrl: string | null;
   highlights: PipelineHighlight[];
 };
 
-const initial = (): Pipeline => ({
-  stage: 'recording',
-  totalClips: 0,
-  landingUrl: null,
-  highlights: []
-});
+const initial = (): Pipeline => ({ stage: 'recording', landingUrl: null, highlights: [] });
 
 export const pipeline = $state<Pipeline>(initial());
 
@@ -61,26 +56,37 @@ export function dropLeftovers(): void {
   if (stage === 'ready') Object.assign(pipeline, { stage, landingUrl });
 }
 
-/** Turn a finished match into GIFs and upload them. Progress shows in `pipeline`. */
+/**
+ * Finish a match's clips and upload them. Call as soon as the game ends: clips
+ * made during play are shown right away, while the final reaction is filmed.
+ */
 export async function runPipeline(session: HighlightSession, meta: GameMeta): Promise<void> {
   resetPipeline();
   const { signal } = (running = new AbortController());
+  signal.addEventListener('abort', () => session.dispose());
+  session.hurry();
 
-  const clips = await session.finish();
+  const show = async (windows: HighlightWindow[]) => {
+    for (const w of windows) {
+      const clip = await session.makeClip(w);
+      if (signal.aborted) return;
+      if (!clip) continue;
+      const { kind, caption, gif, durationMs } = clip;
+      const url = URL.createObjectURL(gif);
+      pipeline.highlights.push({ kind, caption, gif, durationMs, url });
+    }
+  };
+
+  // The last place is kept for the ending.
+  const chosen = session.filmedMoments(HIGHLIGHTS_CONFIG.maxHighlightsPerGame - 1);
+  await show(chosen);
+  if (signal.aborted) return;
+  await session.filmed;
   if (signal.aborted) return;
   pipeline.stage = 'clipping';
-  pipeline.totalClips = clips.length;
-
-  for (const { kind, caption, frames } of clips) {
-    try {
-      const gif = await framesToGif(frames, signal);
-      if (signal.aborted) return;
-      pipeline.highlights.push({ kind, caption, gif, url: URL.createObjectURL(gif) });
-    } catch (e) {
-      if (signal.aborted) return;
-      console.error(`making the ${kind} clip failed:`, e);
-    }
-  }
+  await show(session.moreMoments(chosen));
+  if (signal.aborted) return;
+  session.dispose();
   if (pipeline.highlights.length === 0) {
     pipeline.stage = 'none';
     return;

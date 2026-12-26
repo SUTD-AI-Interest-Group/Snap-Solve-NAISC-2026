@@ -94,7 +94,7 @@ To replace with new tracks, drop a new file at the same path. The interface look
 
 While a match is played, the game keeps the last two minutes as small frames (10 per second). MediaPipe's Face Landmarker watches both players for smiles, surprise (a wide-open mouth or raised brows) and celebration (laughing, or arms up with a smile or open mouth), measured against each player's own resting face. Each reaction protects the 10 seconds around it, so those frames survive when the window moves on. The winning move, streaks and lead changes count as moments too.
 
-After the match, up to three moments become 10-second GIFs in the browser. The players scan a QR code to open a page with their clips. Without storage or internet, the clips can still be saved from the result screen. Settings are in `src/lib/config.ts`; detection thresholds are in `src/lib/highlights/expressions.ts`.
+The best moments become 10-second GIFs in a background worker while the match is still going, and at most three are kept. When the game ends they play one after another under a "Game over" header, with the winning move last. Then the final screen appears, where the players scan a QR code to open a page with their clips. Without storage or internet, the clips can still be saved from the result screen. Settings are in `src/lib/config.ts`; detection thresholds are in `src/lib/highlights/expressions.ts`.
 
 ### Clip storage (Cloudflare R2)
 
@@ -118,7 +118,7 @@ Add a deploy preview's address to `AllowedOrigins` to test uploads there.
 
 Clips can be downloaded for 24 hours after the game. The links stop working then, and a scheduled Netlify function (`netlify/functions/delete-expired-clips.mjs`) deletes the files within the next hour. It only runs on the published site, so also add an object lifecycle rule to the bucket that deletes `reels/` after 1 day. Cloudflare can take another day to act on that rule, which is why it is only the fallback.
 
-On the device, frames are released once the clips are made. 10 minutes after the game, anything left is dropped, including previews of uploaded clips. Clips that couldn't be uploaded stay until the players leave the result screen, for at most 24 hours. The times are in `src/lib/config.ts`.
+On the device, frames and unused clips are released once the final clips are made. 10 minutes after the game, anything left is dropped, including previews of uploaded clips. Clips that couldn't be uploaded stay until the players leave the result screen, for at most 24 hours. The times are in `src/lib/config.ts`.
 
 ## Deploy
 

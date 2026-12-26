@@ -1,11 +1,8 @@
 <script lang="ts">
-  import { onDestroy } from 'svelte';
   import QRCode from 'qrcode';
-  import { pipeline, resetPipeline } from '$lib/highlights/pipeline.svelte';
+  import { pipeline } from '$lib/highlights/pipeline.svelte';
 
   let qrDataUrl = $state<string | null>(null);
-
-  onDestroy(resetPipeline);
 
   $effect(() => {
     if (!pipeline.landingUrl) return;
@@ -23,7 +20,7 @@
       case 'recording':
         return 'Filming your reaction…';
       case 'clipping':
-        return `Making clip ${Math.min(pipeline.highlights.length + 1, pipeline.totalClips)} of ${pipeline.totalClips}…`;
+        return 'Making your clips…';
       case 'uploading':
         return 'Saving your clips…';
       case 'ready':

@@ -32,6 +32,12 @@ export class FrameWindow<T> {
     return [...this.kept, ...this.live].filter((f) => f.tMs >= startMs && f.tMs <= endMs);
   }
 
+  clear(): void {
+    this.live = [];
+    this.kept = [];
+    this.pins = [];
+  }
+
   get size(): number {
     return this.kept.length + this.live.length;
   }
