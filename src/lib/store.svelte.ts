@@ -11,6 +11,8 @@ export const paused = $state<{ value: boolean }>({ value: false });
 // True while a touch device is held upright. Set by RotatePrompt; App.svelte
 // freezes the hand-tracked phases until the players rotate back.
 export const portrait = $state<{ value: boolean }>({ value: false });
+// True once the hand tracker has loaded and can detect hands.
+export const tracker = $state<{ ready: boolean }>({ ready: false });
 export const leaderboard = $state<{ scores: Score[] }>({ scores: [] });
 
 // Available cameras + the user's current pick. `selectedId` seeds from the

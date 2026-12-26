@@ -32,6 +32,11 @@ export async function preloadSfx(): Promise<void> {
   );
 }
 
+/** Resume audio the browser has blocked or suspended. Call from a user gesture. */
+export function resumeSfx(): void {
+  if (ctx && ctx.state !== 'running') ctx.resume().catch(() => {});
+}
+
 export function playSfx(name: SfxName): void {
   if (muted || !ctx || !masterGain) return;
   const buf = buffers.get(name);
@@ -40,11 +45,6 @@ export function playSfx(name: SfxName): void {
   src.buffer = buf;
   src.connect(masterGain);
   src.start();
-}
-
-/** Resume audio the browser is holding back. Call from a tap or key press. */
-export function unlockSfx() {
-  if (ctx && ctx.state !== 'running') ctx.resume().catch(() => {});
 }
 
 export function setSfxMuted(v: boolean) {

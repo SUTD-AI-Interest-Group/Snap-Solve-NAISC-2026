@@ -5,7 +5,9 @@ import { vitePreprocess } from '@sveltejs/vite-plugin-svelte';
 const config = {
   preprocess: vitePreprocess(),
   kit: {
-    adapter: adapter()
+    adapter: adapter(),
+    // Registration lives in src/lib/pwa.ts so dev can opt out.
+    serviceWorker: { register: false }
   }
 };
 
