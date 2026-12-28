@@ -1,4 +1,5 @@
 import { HIGHLIGHTS_CONFIG } from '$lib/config';
+import { drawStickers } from '$lib/render/drawStickers';
 import type { ClipFrame } from './clipMaker';
 import { GifBuilder, paletteFrames } from './gifEncode';
 
@@ -43,6 +44,7 @@ async function encode(frames: ClipFrame[]): Promise<Blob> {
     // Scaled because switching cameras mid-game can change the frame size.
     ctx.drawImage(bitmap, 0, 0, width, height);
     bitmap.close();
+    if (f.overlay) drawStickers(ctx, f.overlay);
     return ctx.getImageData(0, 0, width, height).data;
   };
 

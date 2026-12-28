@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { drawStickers } from '$lib/render/drawStickers';
   import { endRecap, pipeline, type RecapMoment } from '$lib/highlights/pipeline.svelte';
 
   let {
@@ -91,7 +92,7 @@
     let stopped = false;
     const run = async () => {
       let startedAt = 0;
-      for (const [i, { tMs, image }] of frames.entries()) {
+      for (const [i, { tMs, image, overlay }] of frames.entries()) {
         const dueMs = tMs - frames[0].tMs;
         const nextMs = (frames[i + 1]?.tMs ?? Infinity) - frames[0].tMs;
         if (i > 0 && performance.now() - startedAt > nextMs) continue;
@@ -101,7 +102,9 @@
         // Switching cameras mid-game can change the frame size.
         if (canvas.width !== bitmap.width) canvas.width = bitmap.width;
         if (canvas.height !== bitmap.height) canvas.height = bitmap.height;
-        canvas.getContext('2d')?.drawImage(bitmap, 0, 0);
+        const ctx = canvas.getContext('2d');
+        ctx?.drawImage(bitmap, 0, 0);
+        if (ctx && overlay) drawStickers(ctx, overlay);
         picture = { w: bitmap.width, h: bitmap.height };
         bitmap.close();
         if (i > 0) continue;

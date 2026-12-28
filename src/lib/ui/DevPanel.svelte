@@ -2,6 +2,7 @@
   import { game, camera } from '$lib/store.svelte';
   import { isHandsPhase, type Winner } from '$lib/game/state';
   import { dev } from '$lib/dev/dev.svelte';
+  import { reactionStats } from '$lib/highlights/session';
   import { trackingStats } from '$lib/vision/tracking';
   import { SCENES, sceneOf, neighbour, finishSolve, type SceneId } from '$lib/dev/scenes';
 
@@ -17,6 +18,25 @@
   });
 
   let speed = $state('');
+  let reactions = $state<string[]>([]);
+
+  // Live face scores, for tuning the limits in expressions.ts on real players.
+  $effect(() => {
+    const timer = setInterval(() => {
+      const { readings, costMs, gapMs } = reactionStats;
+      if (!readings) return;
+      reactions = [
+        `Faces every ${Math.round(gapMs)} ms, ${Math.round(costMs)} ms each`,
+        ...(['p1', 'p2'] as const).map((player) => {
+          const { faceSeen, above, now, lastCaught } = readings[player];
+          const scores = Object.entries(above ?? {}).map(([k, v]) => `${k} ${v.toFixed(2)}`);
+          const seen = faceSeen ? scores.join(' · ') : 'no face';
+          return `${player.toUpperCase()}: ${seen} | now ${now ?? '-'} | caught ${lastCaught ?? '-'}`;
+        })
+      ];
+    }, 200);
+    return () => clearInterval(timer);
+  });
 
   // Screen updates and hand checks per second, for judging a real tablet.
   $effect(() => {
@@ -70,6 +90,9 @@
 >
   {#if open}
     <p class="font-sans text-xs text-white/80 tabular-nums">{speed}</p>
+    {#each reactions as line, i (i)}
+      <p class="font-sans text-xs text-white/80 tabular-nums">{line}</p>
+    {/each}
     <div class="flex flex-wrap justify-center gap-1.5">
       {#each SCENES as scene (scene.id)}
         <button

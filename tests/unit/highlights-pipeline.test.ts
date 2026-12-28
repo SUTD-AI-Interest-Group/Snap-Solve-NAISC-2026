@@ -16,6 +16,7 @@ const moment = (caption: string): HighlightWindow => ({
   player: 'p1',
   startMs: 0,
   endMs: 10_000,
+  atMs: 7000,
   caption
 });
 const image = new Blob(['jpeg']);

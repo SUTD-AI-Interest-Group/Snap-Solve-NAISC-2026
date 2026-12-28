@@ -1,8 +1,14 @@
 import { HIGHLIGHTS_CONFIG } from '$lib/config';
+import type { Overlay } from '$lib/render/drawStickers';
 import { framesToGif } from './clipper';
 import type { HighlightWindow } from './selector';
 
-export type ClipFrame = { tMs: number; image: Blob };
+export type ClipFrame = {
+  tMs: number;
+  image: Blob;
+  /** Stickers to draw on the picture when it is shown. */
+  overlay?: Overlay;
+};
 export type Clip = HighlightWindow & { gif: Blob; durationMs: number };
 
 const keyOf = (w: HighlightWindow): string =>

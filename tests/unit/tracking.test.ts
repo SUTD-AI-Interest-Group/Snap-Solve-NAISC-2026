@@ -48,7 +48,7 @@ describe('tracking', () => {
     expect(await t.findHands(video, 1)).toEqual([]);
     await Promise.all([t.loadTracking(), t.loadTracking()]);
     expect(await t.findHands(video, 2)).toEqual(['hands']);
-    expect(await t.findFaces(video, 3)).toEqual(['faces']);
+    expect(await t.findFaces(video)).toEqual(['faces']);
     expect(sent.map((r) => r.job)).toEqual(['loadHands', 'hands', 'faces']);
     expect(sent[1]).toMatchObject({ picture, tMs: 2 });
     expect(page.loadHands).not.toHaveBeenCalled();

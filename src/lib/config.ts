@@ -25,7 +25,9 @@ export const HIGHLIGHTS_CONFIG = {
   streakMinSwaps: 3,
   streakWindowMs: 5000,
   /** Shortest gap between face checks; slower devices check less often. */
-  faceIntervalMs: 200
+  faceIntervalMs: 200,
+  /** Rest at least this many times as long as a face check took: about 10% of the time. */
+  faceRestFactor: 10
 } as const;
 
 /** How long after a game its clips can be downloaded. */

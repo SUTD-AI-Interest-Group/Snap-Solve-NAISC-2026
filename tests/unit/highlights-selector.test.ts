@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { selectHighlights } from '../../src/lib/highlights/selector';
+import { selectHighlights, stickersFromMs } from '../../src/lib/highlights/selector';
 import type { Expression, HighlightEvent } from '../../src/lib/game/state';
 import type { PlayerId } from '../../src/lib/vision/types';
 
@@ -64,6 +64,26 @@ describe('selectHighlights', () => {
     ];
     expect(kinds(events)).toEqual(['winning', 'celebration', 'surprise']);
     expect(kinds(events, 5)).toEqual(['winning', 'celebration', 'surprise', 'smile', 'comeback']);
+  });
+
+  it('shows a different reaction before repeating one', () => {
+    const events = [
+      face('laugh', 6.9, 20_000),
+      face('laugh', 6.5, 40_000, 'p2'),
+      face('pout', 1.5, 60_000)
+    ];
+    expect(kinds(events, 2)).toEqual(['laugh', 'pout']);
+    expect(kinds(events, 5)).toEqual(['laugh', 'pout', 'laugh']);
+    const [chosen] = selectHighlights([events[0]], NAMES);
+    const picked = selectHighlights(events, NAMES, 2, [chosen]);
+    expect(picked.map((w) => w.kind)).toEqual(['laugh', 'pout']);
+  });
+
+  it('starts stickers when the reaction began, and on the winning move', () => {
+    const [reaction] = selectHighlights([face('wink', 2.5, 60_000)], NAMES);
+    expect(stickersFromMs(reaction)).toBe(59_500);
+    const [won] = selectHighlights([win('p1', 60_000)], NAMES);
+    expect(stickersFromMs(won)).toBe(60_000);
   });
 
   it('drops moments that mostly repeat a better clip', () => {
