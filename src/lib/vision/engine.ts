@@ -11,7 +11,7 @@ export const engine = {
   extendRange: () => extendHandRange(),
   loadFaces: () => initFaceLandmarker(),
   hands: async (picture: Picture, tMs: number) => detectHands(picture, tMs),
-  faces: async (picture: Picture, tMs: number) => detectFaces(picture, tMs)
+  faces: async (picture: Picture) => detectFaces(picture)
 };
 
 export type Engine = typeof engine;

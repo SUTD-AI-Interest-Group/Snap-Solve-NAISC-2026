@@ -1,17 +1,25 @@
 import { HIGHLIGHTS_CONFIG } from '$lib/config';
 import type { GameState, HighlightEvent, Phase } from '$lib/game/state';
-import type { Face } from '$lib/vision/faces';
+import type { FaceCheck } from '$lib/vision/faces';
 import { findFaces } from '$lib/vision/tracking';
-import type { Frame, PlayerHands, PlayerId } from '$lib/vision/types';
-import { LM } from '$lib/vision/types';
+import type { Frame, PlayerId } from '$lib/vision/types';
 import { drawClipFrame } from '$lib/render/drawClipFrame';
 import { ClipMaker, type Clip, type ClipFrame } from './clipMaker';
-import { ExpressionDetector, type FaceSample } from './expressions';
+import { ExpressionDetector } from './expressions';
+import { FaceLog } from './faceLog';
 import { FrameWindow } from './frameWindow';
-import { selectHighlights, type HighlightWindow } from './selector';
+import { selectHighlights, stickersFromMs, type HighlightWindow } from './selector';
 
-/** Slow devices get fewer face checks, so they never take over ~10% of the time. */
-const FACE_COST_FACTOR = 10;
+/** For the dev panel. */
+export const reactionStats: {
+  readings: ExpressionDetector['readings'] | null;
+  costMs: number;
+  gapMs: number;
+} = { readings: null, costMs: 0, gapMs: 0 };
+
+/** When to look at faces next. Slow devices look less often. */
+export const nextFaceCheck = (seenMs: number, costMs: number): number =>
+  seenMs + Math.max(HIGHLIGHTS_CONFIG.faceIntervalMs, costMs * HIGHLIGHTS_CONFIG.faceRestFactor);
 
 const RECORDED: Phase[] = ['snip', 'countdown', 'solve', 'result'];
 
@@ -26,9 +34,11 @@ export class HighlightSession {
   private events: HighlightEvent[] = [];
   private frames = new FrameWindow<Promise<Blob | null>>(HIGHLIGHTS_CONFIG.windowMs);
   private detector = new ExpressionDetector();
+  private faces = new FaceLog();
   private canvas = document.createElement('canvas');
   private nextCaptureMs = 0;
   private nextFaceMs = 0;
+  private lastFaceMs = 0;
   /** Expressions seen since the last update. */
   private reactions: HighlightEvent[] = [];
   private endedAtMs: number | null = null;
@@ -53,7 +63,7 @@ export class HighlightSession {
   ): void {
     this.clockMs += dtMs;
     if (state.phase === 'result') this.endedAtMs ??= this.clockMs;
-    if (this.clockMs >= this.nextFaceMs) void this.checkFaces(frame, video);
+    if (this.clockMs >= this.nextFaceMs) void this.checkFaces(state.phase, frame, video);
     const reactions = this.reactions.splice(0);
     if (!RECORDED.includes(state.phase)) return;
     this.started = true;
@@ -121,7 +131,17 @@ export class HighlightSession {
     const frames: ClipFrame[] = [];
     for (const f of this.frames.slice(window)) {
       const image = await f.data;
-      if (image) frames.push({ tMs: f.tMs, image });
+      if (!image) continue;
+      frames.push({
+        tMs: f.tMs,
+        image,
+        overlay: {
+          kind: window.kind,
+          player: window.player,
+          ageMs: f.tMs - stickersFromMs(window),
+          face: this.faces.at(window.player, f.tMs)
+        }
+      });
     }
     return frames;
   }
@@ -144,37 +164,28 @@ export class HighlightSession {
     this.frames.push(this.clockMs, image);
   }
 
-  private async checkFaces(frame: Frame, video: HTMLVideoElement): Promise<void> {
+  private async checkFaces(phase: Phase, frame: Frame, video: HTMLVideoElement): Promise<void> {
     const seenMs = this.clockMs;
     this.nextFaceMs = Infinity; // one check at a time
-    const startedAt = performance.now();
-    let faces: Face[] = [];
+    let check: FaceCheck = { faces: [], costMs: 0 };
     try {
-      faces = await findFaces(video, startedAt);
+      check = await findFaces(video);
     } catch (e) {
       // Highlights are a bonus; never let them stop the game.
       console.warn('face check failed (continuing):', e);
     }
-    const costMs = performance.now() - startedAt;
-    this.nextFaceMs =
-      seenMs + Math.max(HIGHLIGHTS_CONFIG.faceIntervalMs, costMs * FACE_COST_FACTOR);
-    this.reactions.push(...this.detector.update(assignFaces(faces, frame.players), seenMs));
+    this.nextFaceMs = nextFaceCheck(seenMs, check.costMs);
+    const samples = this.faces.update(check.faces, frame.players, seenMs, {
+      aspect: video.videoWidth / video.videoHeight || 16 / 9,
+      // Framing a snip also puts both hands beside the face.
+      watchHead: phase === 'solve' || phase === 'result'
+    });
+    this.reactions.push(...this.detector.update(samples, seenMs));
+    Object.assign(reactionStats, {
+      readings: this.detector.readings,
+      costMs: check.costMs,
+      gapMs: seenMs - this.lastFaceMs
+    });
+    this.lastFaceMs = seenMs;
   }
-}
-
-/** Nearest face in each half of the screen, matching how hands are assigned. */
-export function assignFaces(
-  faces: Face[],
-  hands: Record<PlayerId, PlayerHands>
-): Record<PlayerId, FaceSample> {
-  const pick = (player: PlayerId): FaceSample => {
-    const face = faces
-      .filter((f) => f.x < 0.5 === (player === 'p1'))
-      .sort((a, b) => b.size - a.size)[0];
-    if (!face) return null;
-    const { left, right } = hands[player];
-    const armsUp = [left, right].every((h) => !!h && h.landmarks[LM.WRIST].y < face.y);
-    return { scores: face.scores, armsUp };
-  };
-  return { p1: pick('p1'), p2: pick('p2') };
 }

@@ -10,6 +10,10 @@ export const CANVAS_COLORS = {
   // Lighter variants used as board tints / piece highlights during solve.
   p1Board: '#ffb066',
   p2Board: '#7fbcff',
+  ink: '#251a12', // matches --color-ink
+  cream: '#fbf5ea', // matches --color-bg
+  yellow: '#fbd52b', // matches --color-accent-yellow
+  green: '#67cf73', // matches --color-accent-green
   // Translucent dark scrim drawn over the live video for legibility.
   scrim: 'rgba(34, 27, 22, 0.4)' // ~oklch ink at 40% alpha
 } as const;

@@ -5,7 +5,12 @@ import { HIGHLIGHTS_CONFIG } from '$lib/config';
 export const HIGHLIGHT_KINDS = [
   'winning',
   'celebration',
+  'laugh',
+  'handsOnHead',
   'surprise',
+  'frustrated',
+  'wink',
+  'pout',
   'smile',
   'streak',
   'comeback'
@@ -18,6 +23,8 @@ export type HighlightWindow = {
   /** On the match clock. */
   startMs: number;
   endMs: number;
+  /** When it happened. */
+  atMs: number;
   caption: string;
 };
 
@@ -26,13 +33,25 @@ const MAX_OVERLAP_FRACTION = 0.25;
 
 const EXPRESSION_CAPTION: Record<Expression, (name: string) => string> = {
   celebration: (name) => `${name} celebrates!`,
+  laugh: (name) => `${name} cracks up!`,
+  handsOnHead: (name) => `${name} can't watch!`,
   surprise: (name) => `${name} can't believe it!`,
+  frustrated: (name) => `${name} feels the pressure`,
+  wink: (name) => `${name} winks at the camera`,
+  pout: (name) => `${name} pouts`,
   smile: (name) => `${name} is all smiles`
 };
 
+/** A reaction is only recognised once it has been held, so it began a little earlier. */
+const REACTION_LEAD_MS = 500;
+
+/** When a moment's stickers appear. */
+export const stickersFromMs = ({ kind, atMs }: HighlightWindow): number =>
+  kind in EXPRESSION_CAPTION ? atMs - REACTION_LEAD_MS : atMs;
+
 /**
- * Pick the best moments, most important first: the win, then players' reactions
- * by strength, then the best streak and the last change of lead. Runs both
+ * Pick the best moments, most important first: the win, then the strongest of
+ * each kind of reaction, then repeated reactions, then the best streak and the last change of lead. Runs both
  * during the game (to decide which frames to protect) and after it. Moments in
  * `chosen` are already settled: they come first and count towards `max`.
  */
@@ -43,46 +62,49 @@ export function selectHighlights(
   chosen: HighlightWindow[] = []
 ): HighlightWindow[] {
   const { clipBeforeMs, clipAfterMs, winBeforeMs, winAfterMs } = HIGHLIGHTS_CONFIG;
-  const candidates: HighlightWindow[] = [];
-  const add = (
+  const picked = [...chosen];
+  const windowOf = (
     kind: HighlightKind,
     player: PlayerId,
-    tMs: number,
+    atMs: number,
     caption: string,
     beforeMs: number = clipBeforeMs,
     afterMs: number = clipAfterMs
-  ) => {
-    const startMs = Math.max(0, tMs - beforeMs);
-    candidates.push({ kind, player, startMs, endMs: startMs + beforeMs + afterMs, caption });
+  ): HighlightWindow => {
+    const startMs = Math.max(0, atMs - beforeMs);
+    return { kind, player, startMs, endMs: startMs + beforeMs + afterMs, atMs, caption };
+  };
+  const pick = (w: HighlightWindow) => {
+    if (picked.length >= max) return;
+    if (!picked.some((p) => overlapFraction(w, p) > MAX_OVERLAP_FRACTION)) picked.push(w);
   };
 
   const win = events.find((e) => e.kind === 'win');
   if (win) {
     const caption = `${names[win.player]} solves it!`;
-    add('winning', win.player, win.tMs, caption, winBeforeMs, winAfterMs);
+    pick(windowOf('winning', win.player, win.tMs, caption, winBeforeMs, winAfterMs));
   }
 
-  events
+  const reactions = events
     .filter((e) => e.kind === 'expression')
     .sort((a, b) => b.strength - a.strength)
-    .forEach((e) =>
-      add(e.expression, e.player, e.tMs, EXPRESSION_CAPTION[e.expression](names[e.player]))
+    .map((e) =>
+      windowOf(e.expression, e.player, e.tMs, EXPRESSION_CAPTION[e.expression](names[e.player]))
     );
+  for (const r of reactions) if (!picked.some((p) => p.kind === r.kind)) pick(r);
+  // Those already picked overlap themselves, so only repeats are left to add.
+  reactions.forEach(pick);
 
   const streak = bestStreak(events);
   if (streak) {
     const caption = `${names[streak.player]} on a ${streak.count}-piece streak`;
-    add('streak', streak.player, streak.lastMs, caption);
+    pick(windowOf('streak', streak.player, streak.lastMs, caption));
   }
 
   const flip = events.findLast((e) => e.kind === 'leadFlip');
-  if (flip) add('comeback', flip.leader, flip.tMs, `${names[flip.leader]} takes the lead!`);
+  if (flip)
+    pick(windowOf('comeback', flip.leader, flip.tMs, `${names[flip.leader]} takes the lead!`));
 
-  const picked = [...chosen];
-  for (const c of candidates) {
-    if (picked.length >= max) break;
-    if (!picked.some((p) => overlapFraction(c, p) > MAX_OVERLAP_FRACTION)) picked.push(c);
-  }
   return picked;
 }
 

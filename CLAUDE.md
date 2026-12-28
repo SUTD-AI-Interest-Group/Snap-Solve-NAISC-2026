@@ -41,9 +41,9 @@ webcam → frameLoop ⇄ MediaPipe (worker)
 
 **`src/lib/game/`** — Pure game logic (no DOM, no side effects). `state.ts` defines the `GameState` discriminated union and all event/gesture types. `tick.ts` is the main reducer: `tick(state, event, gestures) → { state, events }`, where `events` are moments for the highlights. `board.ts` manages the 3×3 `Board` (cells, correctCount, drag state). `snip.ts` handles rect geometry. `slicer.ts` cuts an `ImageBitmap` into 9 pieces.
 
-**`src/lib/highlights/`** — Match clips. `session.ts` records one match: it owns the match clock, checks faces (`src/lib/vision/faces.ts`), and keeps small JPEG frames in a sliding window (`frameWindow.ts`). `expressions.ts` turns face scores into events, `selector.ts` picks the best windows, and `clipMaker.ts` has `gif.worker.ts` encode them during play, slowly on purpose so tracking stays smooth. `pipeline.svelte.ts` finishes the set when the game ends, `HighlightReel.svelte` plays the moments straight from their frames before the final screen (it never waits for GIFs), and `uploader.ts` sends them to R2 through links signed by `src/routes/api/highlights`. `/highlights/[id]` is the page the QR code opens.
+**`src/lib/highlights/`** — Match clips. `session.ts` records one match: it owns the match clock, checks faces (`src/lib/vision/faces.ts`), and keeps small JPEG frames in a sliding window (`frameWindow.ts`). `faceLog.ts` works out each player's face and pose and remembers where faces were, `expressions.ts` turns that into events, `selector.ts` picks the best windows, and `clipMaker.ts` has `gif.worker.ts` encode them during play, slowly on purpose so tracking stays smooth. `pipeline.svelte.ts` finishes the set when the game ends, `HighlightReel.svelte` plays the moments straight from their frames before the final screen (it never waits for GIFs), and `uploader.ts` sends them to R2 through links signed by `src/routes/api/highlights`. `/highlights/[id]` is the page the QR code opens.
 
-**`src/lib/render/`** — Canvas drawing functions. All drawing goes through `App.svelte`'s single `<canvas>` overlay. `drawPuzzle.ts` renders boards; `drawCursor.ts` renders per-player pointers; `drawSnipRect.ts` renders the framing overlay.
+**`src/lib/render/`** — Canvas drawing functions. All drawing goes through `App.svelte`'s single `<canvas>` overlay. `drawPuzzle.ts` renders boards; `drawCursor.ts` renders per-player pointers; `drawSnipRect.ts` renders the framing overlay. `drawStickers.ts` (sprites in `pixelArt.ts`) puts pixel stickers on highlight frames, in both the recap and `gif.worker.ts`.
 
 **`src/lib/ui/App.svelte`** — The root component. It owns the webcam/MediaPipe init lifecycle, the frame loop callback, snip capture (`maybeCaptureLockedSnips`), audio reactions, and the canvas draw call. All other UI components are stateless overlays that read from the global store.
 
@@ -77,6 +77,8 @@ webcam → frameLoop ⇄ MediaPipe (worker)
 - A second tracker (`extendRange`) loads right after; until then the first covers the whole picture at a shorter range.
 - Tracker URLs come only from `src/lib/vision/trackerAssets.ts`, shared by the page and `src/service-worker.ts`.
 - The face model loads only after both hand trackers, and highlights must never slow or break the game: face checks are throttled by their own cost.
+- The face model misses small faces, so `faceSeeker.ts` searches each side and then follows the player in a close-up. Don't give it the whole picture.
+- Stickers are drawn on finished frames, never while filming, because a moment's kind isn't known yet. `drawStickers.ts` runs in a worker too: no DOM, no fonts.
 - Highlight timestamps use `HighlightSession.clockMs`, not `performance.now()`, so pauses don't appear in clips.
 - Clips expire 24 hours after the game, worked out from the time in the reel id. Leftover footage on the device goes after 10 minutes. Both run on real time, not the match clock.
 - R2 credentials are read only in `src/lib/server/`. Never expose them through a `PUBLIC_` variable.

@@ -1,14 +1,12 @@
 import type { HandLandmarker, HandLandmarkerResult } from '@mediapipe/tasks-vision';
 import type { DetectedHand, Picture } from './types';
-import { SIDE_WIDTH, mergeSides, sideStart, uncrop } from './sides';
+import { context2d, cropSide, newCanvas, workerCanvas } from './crop';
+import { mergeSides, uncrop } from './sides';
 import { MODEL_URL, WASM_BASE, siteUrl, versionFileset } from './trackerAssets';
 
 type Delegate = 'GPU' | 'CPU';
 
 const HANDS_PER_SIDE = 2;
-
-/** More detail than this only costs time; the model works on small images. */
-const MAX_CROP_HEIGHT = 720;
 
 /**
  * The first tracker finds everyone's hands in the whole picture until the second
@@ -138,50 +136,6 @@ export function detectHands(picture: Picture, tsMs: number): DetectedHand[] {
     return crop ? toHands(tracker.detectForVideo(crop, tsMs)).map((h) => uncrop(h, side)) : [];
   });
   return mergeSides(left, right);
-}
-
-type Canvas = HTMLCanvasElement | OffscreenCanvas;
-
-/** Null outside a browser. */
-function newCanvas(width: number, height: number): Canvas | null {
-  if (typeof document === 'undefined')
-    return typeof OffscreenCanvas === 'undefined' ? null : new OffscreenCanvas(width, height);
-  return Object.assign(document.createElement('canvas'), { width, height });
-}
-
-const context2d = (canvas: Canvas) =>
-  canvas.getContext('2d') as CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null;
-
-/**
- * MediaPipe decides from the browser's name whether it can draw in a worker, and
- * wrongly says no to Chrome on iPad. Giving it a canvas skips that check.
- */
-export function workerCanvas(): OffscreenCanvas | undefined {
-  if (typeof document !== 'undefined' || typeof OffscreenCanvas === 'undefined') return undefined;
-  return new OffscreenCanvas(1, 1);
-}
-
-const crops: (Canvas | null)[] = [];
-
-function cropSide(picture: Picture, side: number): Canvas | null {
-  const [pw, ph] =
-    'videoWidth' in picture
-      ? [picture.videoWidth, picture.videoHeight]
-      : [picture.width, picture.height];
-  if (!pw || !ph) return null;
-  const scale = Math.min(1, MAX_CROP_HEIGHT / ph);
-  const w = Math.round(pw * SIDE_WIDTH * scale);
-  const h = Math.round(ph * scale);
-  const crop = (crops[side] ??= newCanvas(w, h));
-  if (!crop) return null;
-  if (crop.width !== w || crop.height !== h) {
-    crop.width = w;
-    crop.height = h;
-  }
-  const ctx = context2d(crop);
-  if (!ctx) return null;
-  ctx.drawImage(picture, sideStart(side) * pw, 0, SIDE_WIDTH * pw, ph, 0, 0, w, h);
-  return crop;
 }
 
 function toHands(res: HandLandmarkerResult): DetectedHand[] {

@@ -86,3 +86,5 @@ Needs the R2 variables and CORS policy from the README. Steps 1–4 also work wi
 7. [ ] Pause for 20 seconds just before a reaction: the clip has no gap or freeze.
 8. [ ] Turn off Wi-Fi before the match ends: the card offers "Save" buttons, and they work.
 9. [ ] Leave a result screen open for 10 minutes: the clip previews go away and the QR code still works.
+10. [ ] With `?dev`, from normal playing distance, hold each reaction for about a second: celebrate, laugh, hands on head, surprise, frustrated, wink, pout, smile. The panel shows each as "caught".
+11. [ ] Stickers and a word appear when the moment happens, follow the right player, and look the same in the recap and the GIF. The winner gets sunglasses and a crown.

@@ -7,6 +7,7 @@ import { framesToGif } from '$lib/highlights/clipper';
 import { addToRecap, pipeline, resetPipeline } from '$lib/highlights/pipeline.svelte';
 import { HIGHLIGHTS_CONFIG } from '$lib/config';
 import { drawClipFrame } from '$lib/render/drawClipFrame';
+import { findFaces } from '$lib/vision/tracking';
 import type { Rect } from '$lib/vision/types';
 import { nextMove } from './autoplay';
 import { buildScene, type ScenePlayers } from './scenes';
@@ -53,13 +54,20 @@ export async function showSampleClips(
   pipeline.stage = 'clipping';
   const { p1, p2 } = players;
   const samples = [
-    { kind: 'smile', caption: `Sample: ${p2.name} is all smiles` },
-    { kind: 'streak', caption: `Sample: ${p1.name} on a 3-piece streak` },
-    { kind: 'winning', caption: `Sample: ${p1.name} solves it!` }
+    { kind: 'laugh', player: 'p2', caption: `Sample: ${p2.name} cracks up!` },
+    { kind: 'streak', player: 'p1', caption: `Sample: ${p1.name} on a 3-piece streak` },
+    { kind: 'winning', player: 'p1', caption: `Sample: ${p1.name} solves it!` }
   ] as const;
   const filmed = [];
   for (const sample of samples) {
-    const frames = await sampleFrames(video, players);
+    const plain = await sampleFrames(video, players);
+    const { faces } = await findFaces(video).catch(() => ({ faces: [] }));
+    const face = faces.find((f) => f.x < 0.5 === (sample.player === 'p1')) ?? null;
+    const { kind, player } = sample;
+    const frames = plain.map((f) => ({
+      ...f,
+      overlay: { kind, player, ageMs: f.tMs - FRAME_MS, face }
+    }));
     if (cancelled()) return;
     addToRecap(sample.caption, frames);
     filmed.push({ ...sample, frames });

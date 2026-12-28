@@ -85,7 +85,15 @@ export const EMPTY_GESTURES: GestureSnapshot = {
 // the expression detector adds players' reactions. `tMs` is on the match clock
 // (src/lib/highlights/session.ts), which stops while the game is paused.
 
-export type Expression = 'smile' | 'surprise' | 'celebration';
+export type Expression =
+  | 'celebration'
+  | 'laugh'
+  | 'handsOnHead'
+  | 'surprise'
+  | 'frustrated'
+  | 'wink'
+  | 'pout'
+  | 'smile';
 
 export type HighlightEvent =
   | {

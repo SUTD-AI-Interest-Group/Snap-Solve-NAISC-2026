@@ -1,5 +1,5 @@
 import { engine, type Engine, type EngineReply, type EngineRequest } from './engine';
-import type { Face } from './faces';
+import type { FaceCheck } from './faces';
 import type { DetectedHand } from './types';
 
 /**
@@ -59,8 +59,8 @@ export async function findHands(video: HTMLVideoElement, tMs: number): Promise<D
 }
 
 /** Find faces in the current camera picture. Empty until the face model has loaded. */
-export async function findFaces(video: HTMLVideoElement, tMs: number): Promise<Face[]> {
-  return active ? active.faces(video, tMs) : [];
+export async function findFaces(video: HTMLVideoElement): Promise<FaceCheck> {
+  return active ? active.faces(video) : { faces: [], costMs: 0 };
 }
 
 async function startWorker(): Promise<Engine | null> {
@@ -90,7 +90,7 @@ async function startWorker(): Promise<Engine | null> {
       waiting.set(id, { resolve, reject });
       worker.postMessage({ ...request, id }, request.picture ? [request.picture] : []);
     });
-  const look = async <T>(job: 'hands' | 'faces', video: unknown, tMs: number): Promise<T> =>
+  const look = async <T>(job: 'hands' | 'faces', video: unknown, tMs?: number): Promise<T> =>
     ask({ job, tMs, picture: await createImageBitmap(video as HTMLVideoElement) });
 
   const remote: Engine = {
@@ -98,7 +98,7 @@ async function startWorker(): Promise<Engine | null> {
     extendRange: () => ask({ job: 'extendRange' }),
     loadFaces: () => ask({ job: 'loadFaces' }),
     hands: (video, tMs) => look('hands', video, tMs),
-    faces: (video, tMs) => look('faces', video, tMs)
+    faces: (video) => look('faces', video)
   };
   try {
     await remote.loadHands();
